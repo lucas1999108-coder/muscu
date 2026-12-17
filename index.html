@@ -137,6 +137,11 @@ function applyBase(){
   D.baseDone=true;save();
 }
 applyBase();
+// Séance du vendredi de Lucas (17/12/2026), remise une seule fois si le vendredi est vide
+if(!D.friday1){const nm=v=>String(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+  const want=['Tirage vertical prise serrée','Pec fly','Dev militaire','Curl poulie','Extension cuff'];
+  if(!D.plan[5].exos.length)D.plan[5].exos=want.map(n=>(Object.values(D.exercises).find(x=>nm(x.name)===nm(n))||{}).id).filter(Boolean);
+  D.friday1=true;save();}
 // Orthographe corrigée (17/12/2026) : « militaires » -> « militaire »
 if(!D.fix2){const F={'machine dev militaires':'Machine dev militaire','dev militaires':'Dev militaire','rdl':'SLDL'};
   Object.values(D.exercises).forEach(x=>{const k=x.name.toLowerCase().trim();if(F[k])x.name=F[k];});D.fix2=true;save();}
