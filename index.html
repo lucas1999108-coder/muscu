@@ -153,6 +153,13 @@ if(!D.week1){const nm=v=>String(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'
     6:['SLDL','Leg curl','Leg extension','Extension lombaire','Mollets']};
   for(const d in W)if(!D.plan[d].exos.length)D.plan[d].exos=W[d].map(find);
   D.week1=true;save();}
+// Machine abdos à la fin du lundi (17/12/2026), ajoutée une seule fois
+if(!D.abs1){const nm=v=>String(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+  let x=Object.values(D.exercises).find(e=>nm(e.name)==='machine abdos');
+  if(!x){x={id:'a'+Math.random().toString(36).slice(2,9),name:'Machine abdos',step:2.5,top:[6,9],back:[9,12],slots:[{k:'top'},{k:'back'}]};D.exercises[x.id]=x;}
+  x.deleted=false;if(!D.plan[1].exos.includes(x.id))D.plan[1].exos.push(x.id);
+  if(D.draft&&D.draft.day===1&&!D.draft.exos.some(e=>e.id===x.id))D.draft.exos.push(buildExo(x.id));
+  D.abs1=true;save();}
 // Orthographe corrigée (17/12/2026) : « militaires » -> « militaire »
 if(!D.fix2){const F={'machine dev militaires':'Machine dev militaire','dev militaires':'Dev militaire','rdl':'SLDL'};
   Object.values(D.exercises).forEach(x=>{const k=x.name.toLowerCase().trim();if(F[k])x.name=F[k];});D.fix2=true;save();}
