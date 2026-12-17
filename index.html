@@ -142,6 +142,17 @@ if(!D.friday1){const nm=v=>String(v).normalize('NFD').replace(/[\u0300-\u036f]/g
   const want=['Tirage vertical prise serrée','Pec fly','Dev militaire','Curl poulie','Extension cuff'];
   if(!D.plan[5].exos.length)D.plan[5].exos=want.map(n=>(Object.values(D.exercises).find(x=>nm(x.name)===nm(n))||{}).id).filter(Boolean);
   D.friday1=true;save();}
+// Semaine validée par Lucas (17/12/2026) : remplie une seule fois, seulement sur les jours encore vides
+if(!D.week1){const nm=v=>String(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+  const find=n=>{let x=Object.values(D.exercises).find(e=>nm(e.name)===nm(n));
+    if(!x){x={id:'w'+Math.random().toString(36).slice(2,9),name:n,step:2.5,top:[6,9],back:[9,12],slots:[{k:'top'},{k:'back'}]};D.exercises[x.id]=x;}
+    x.deleted=false;return x.id;};
+  const W={1:['Chest press','Machine dev militaire','Élévation latérale','Extension cuff'],
+    2:['Tirage vertical','Tirage horizontal prise serrée','Tirage horizontal coude ouvert','Curl','Curl marteau cuff','Reverse curl poulie'],
+    3:['Grosse presse','Leg extension','Leg curl','Adducteur','Mollets'],
+    6:['SLDL','Leg curl','Leg extension','Extension lombaire','Mollets']};
+  for(const d in W)if(!D.plan[d].exos.length)D.plan[d].exos=W[d].map(find);
+  D.week1=true;save();}
 // Orthographe corrigée (17/12/2026) : « militaires » -> « militaire »
 if(!D.fix2){const F={'machine dev militaires':'Machine dev militaire','dev militaires':'Dev militaire','rdl':'SLDL'};
   Object.values(D.exercises).forEach(x=>{const k=x.name.toLowerCase().trim();if(F[k])x.name=F[k];});D.fix2=true;save();}
