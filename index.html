@@ -77,6 +77,18 @@ nav svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.8;st
 #sheet.open{transform:none}
 #sheet h3{font-size:16px;color:#888;font-weight:500;padding:8px 20px}
 #sheet button{display:block;width:100%;text-align:left;padding:13px 20px;font-size:19px}
+#sheet button.on{font-weight:600}
+#sheet button.on::after{content:' ✓'}
+.pick{display:flex;justify-content:space-between;align-items:center;width:100%;padding:13px 16px;border:1px solid #ccc;border-radius:10px;font-size:19px;font-weight:600;text-align:left;background:#fff}
+.pick span{color:#888;font-weight:400}
+.stk{max-height:46vh;overflow-y:auto;margin:10px 0}
+.stk .row{display:flex;align-items:center;gap:8px;margin:6px 0}
+.stk .row input{flex:1;font-size:20px;text-align:center;padding:10px;border:1px solid #ccc;border-radius:8px}
+.stk .row .u{color:#888;width:22px}
+.stk .row .x{width:40px;height:44px;font-size:22px;color:#888}
+.addp{width:100%;padding:11px;border:1px dashed #999;border-radius:8px;font-size:17px;margin:4px 0 12px}
+.bon{display:flex;align-items:center;gap:8px;font-size:17px;margin:8px 0}
+.bon input{width:64px;font-size:19px;text-align:center;padding:8px;border:1px solid #ccc;border-radius:8px}
 #toast{position:fixed;left:16px;right:16px;bottom:calc(80px + env(safe-area-inset-bottom));background:#000;color:#fff;border-radius:8px;padding:12px 14px;font-size:17px;display:none;z-index:12;align-items:center;justify-content:space-between;gap:10px}
 #dlg{position:fixed;inset:0;background:rgba(0,0,0,.25);display:none;align-items:center;justify-content:center;z-index:20;padding:24px}
 #dlg .box{background:#fff;border-radius:12px;padding:18px;width:100%;max-width:360px}
@@ -381,15 +393,31 @@ function pickExtra(x,title,fn){
 }
 // ---- Charges possibles : plaques de la machine + poids bonus
 const nums=t=>String(t||'').split(/[\s;]+/).map(num).filter(n=>n!=null&&n>=0);
+// Éditeur des charges : une ligne par plaque, comme la pile d'une poulie, plus les petits poids bonus
+function stackEditor(x){return new Promise(res=>{
+  const d=$('#dlg'),st=x.stack&&x.stack.length?x.stack:[],ad=x.addons||[];
+  const row=v=>`<div class="row"><input inputmode="decimal" value="${v==null?'':fmt(v)}" placeholder="kg"><span class="u">kg</span><button class="x" aria-label="Retirer">×</button></div>`;
+  d.innerHTML=`<div class="box"><p><b>${esc(x.name)}</b> : une ligne par plaque (ou haltère), de la plus légère à la plus lourde.</p>
+    <div class="stk">${(st.length?st:[null]).map(row).join('')}</div><button class="addp">+ Ajouter une plaque</button>
+    <p class="muted" style="margin:6px 0 2px">Petits poids bonus (laisse 0 s'il n'y en a pas)</p>
+    <div class="bon"><input id="bn" inputmode="numeric" value="${ad.length}"> de <input id="bk" inputmode="decimal" value="${ad.length?fmt(ad[0]):'2,5'}"> kg</div>
+    <div class="acts"><button data-r="0">Annuler</button><button class="ok" data-r="1">Enregistrer</button></div></div>`;
+  d.style.display='flex';const k=d.querySelector('.stk');
+  const add=()=>{k.insertAdjacentHTML('beforeend',row(null));const ins=k.querySelectorAll('input');const last=ins[ins.length-1];
+    const prev=[...ins].map(i=>num(i.value)).filter(v=>v!=null);if(prev.length>1)last.placeholder=fmt(r2(prev[prev.length-1]+(prev[prev.length-1]-prev[prev.length-2])))+' ?';
+    last.focus();k.scrollTop=k.scrollHeight;};
+  d.querySelector('.addp').onclick=add;
+  k.onclick=e=>{const b=e.target.closest('.x');if(b){b.parentNode.remove();if(!k.children.length)add();}};
+  k.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();add();}};
+  d.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{d.style.display='none';if(!+b.dataset.r)return res(null);
+    const stack=[...new Set([...k.querySelectorAll('input')].map(i=>num(i.value)).filter(v=>v!=null&&v>=0))].sort((a,b)=>a-b);
+    const n=parseInt(d.querySelector('#bn').value)||0,kg=num(d.querySelector('#bk').value);
+    res({stack,addons:n>0&&kg>0?Array(Math.min(n,6)).fill(kg):[]});});
+  if(!st.length)k.querySelector('input').focus();
+});}
 async function setLoads(x,id,read){
-  const v=await ask('Charges possibles en kg, séparées par des espaces : plaques de la machine ou haltères que tu utilises (ex. 33 40 47 57 67). Tu peux en ajouter ou en retirer quand tu veux.',(x.stack||[]).map(fmt).join(' '));
-  if(v==null)return;x.stack=[...new Set(nums(v))].sort((a,b)=>a-b);
-  const oldAdd=x.addons||[];x.addons=[];
-  if(await dialog('Y a-t-il des poids bonus (petites plaques à ajouter) ?'+(oldAdd.length?' Actuellement : '+oldAdd.map(fmt).join(' + ')+' kg.':''),undefined,null,['Non','Oui'])){
-    const n=parseInt(await ask('Combien de poids bonus ?','1'));
-    const kg=num(await ask('De combien de kg chacun ?','2,5'));
-    if(n>0&&kg>0)x.addons=Array(n).fill(kg);
-  }
+  const v=await stackEditor(x);if(!v)return;
+  x.stack=v.stack;x.addons=v.addons;
   let extra=[0];for(const p of x.addons)extra=[...new Set([...extra,...extra.map(e=>r2(e+p))])];
   x.loads=[...new Set(x.stack.flatMap(s=>extra.map(e=>r2(s+e))))].sort((a,b)=>a-b);
   x.loadMode='own';x.loadsFrom=null;
@@ -478,6 +506,16 @@ function trend(p){
   const per=days>=7?`en ${w} semaine${w>1?'s':''}`:`sur ${n} séance${n>1?'s':''}`;
   return`<p class="trend">${dv>0?'+':''}${fmt(dv)} ${last.bw?'reps':'kg'} ${per}</p>`;
 }
+// Choix de l'exo des graphiques : feuille de l'app rangée par jour (le menu Samsung était moche)
+function pickGraph(){
+  const ids=Object.keys(D.exercises).filter(k=>!D.exercises[k].deleted);let h='',used=new Set();
+  const btn=i=>`<button data-id="${i}" class="${i===sel?'on':''}">${esc(D.exercises[i].name)}</button>`;
+  ORDRE.forEach(d=>{const L=D.plan[d].exos.filter(i=>ids.includes(i));if(!L.length)return;L.forEach(i=>used.add(i));h+=`<h3>${esc(D.plan[d].name||JOURS[d])}</h3>`+L.map(btn).join('');});
+  const rest=ids.filter(i=>!used.has(i)).sort((a,b)=>D.exercises[a].name.localeCompare(D.exercises[b].name,'fr'));
+  if(rest.length)h+='<h3>Sans jour</h3>'+rest.map(btn).join('');
+  const sh=$('#sheet');sh.innerHTML=h;sh.scrollTop=0;$('#veil').style.display='block';requestAnimationFrame(()=>sh.classList.add('open'));
+  sh.onclick=e=>{const b=e.target.closest('button');if(!b)return;sel=b.dataset.id;close();render();};
+}
 function vSuivi(){
   const ids=Object.keys(D.exercises).filter(k=>!D.exercises[k].deleted).sort((a,b)=>D.exercises[a].name.localeCompare(D.exercises[b].name,'fr'));
   let h='<header><h1>Graphiques</h1></header><main>';
@@ -488,7 +526,7 @@ function vSuivi(){
   ORDRE.forEach(d=>{const L=D.plan[d].exos.filter(i=>ids.includes(i));if(!L.length)return;
     grp+=`<optgroup label="${esc(D.plan[d].name||JOURS[d])}">${L.map(i=>{const o=first.has(i)?opt(i).replace(' selected',''):opt(i);first.add(i);used.add(i);return o;}).join('')}</optgroup>`;});
   const rest=ids.filter(i=>!used.has(i));if(rest.length)grp+=`<optgroup label="Sans jour">${rest.map(opt).join('')}</optgroup>`;
-  h+=`<select data-act="sel">${grp}</select>`;
+  h+=`<button class="pick" data-act="pick">${esc(D.exercises[sel].name)}<span>▾</span></button>`;
   return h+`<h2 style="margin-top:18px">Top set</h2><p class="muted">Maximum estimé en kg : poids x (1 + reps / 30). Exo au poids du corps (0 kg) : nombre de reps.</p>${trend(pts(sel,'top'))}<div class="chart">${chart(pts(sel,'top'))}</div>
    <h2>Back off</h2>${trend(pts(sel,'back'))}<div class="chart">${chart(pts(sel,'back'))}</div></main>`;
 }
@@ -516,6 +554,7 @@ function vCal(){
 document.addEventListener('click',e=>{
   const nb=e.target.closest('nav button');if(nb){editing=null;tab=nb.dataset.tab;render();scrollTo(0,0);return;}
   const b=e.target.closest('#app [data-act],#app [data-day]');if(!b)return;
+  if(b.dataset.act==='pick'){pickGraph();return;}
   if(b.dataset.day!=null){
     const day=+b.dataset.day;
     if(D.draft&&D.draft.day===day)return;
