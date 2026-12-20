@@ -466,20 +466,27 @@ function loadsSetup(x,id){
 }
 // Mes disques (poids libres) : une fois pour toutes. n = nombre total de disques de ce poids (les deux côtés ensemble), vide = sans limite
 function libreLoads(){let S=[0];for(const p of (D.disques||[])){const max=p.n==null?8:Math.floor(p.n/2);const next=new Set(S);for(const s of S)for(let c=1;c<=max;c++)next.add(r2(s+c*p.kg));S=[...next];}
-  return [...new Set(S.map(s=>r2(2*s)).filter(v=>v>0))].sort((a,b)=>a-b);}
+  const H=(D.haltères||[]).map(h=>r2(2*h.kg));
+  return [...new Set([...S.map(s=>r2(2*s)),...H].filter(v=>v>0))].sort((a,b)=>a-b);}
 function disquesEditor(){return new Promise(res=>{
-  const d=$('#dlg'),L=D.disques&&D.disques.length?D.disques:[];
+  const d=$('#dlg'),L=D.disques&&D.disques.length?D.disques:[],HL=D.haltères&&D.haltères.length?D.haltères:[];
   const row=p=>`<div class="row"><input inputmode="decimal" value="${p?fmt(p.kg):''}" placeholder="kg"><span class="u">kg</span><input inputmode="numeric" value="${p&&p.n!=null?p.n:''}" placeholder="nombre (vide = sans limite)"><button class="x" aria-label="Retirer">×</button></div>`;
   d.innerHTML=`<div class="box"><p><b>Mes disques</b> : un poids par ligne, nombre total (les deux côtés ensemble). Vide = sans limite.</p>
     <div class="stk">${(L.length?L:[null]).map(row).join('')}</div><button class="addp">+ Ajouter un poids</button>
+    <p><b>Haltères</b> : une paire = 2 haltères identiques (ex. 12 et 12 = 24 kg). Chaque haltère se choisit seul.</p>
+    <div class="hal">${HL.map(h=>`<div class="row"><input inputmode="decimal" value="${fmt(h.kg)}" placeholder="kg par haltère"><span class="u">kg</span><button class="x" aria-label="Retirer">×</button></div>`).join('')}</div><button class="addp hadd">+ Ajouter un haltère</button>
     <div class="acts"><button data-r="0">Annuler</button><button class="ok" data-r="1">Enregistrer</button></div></div>`;
   d.style.display='flex';const k=d.querySelector('.stk');
+  const hal=d.querySelector('.hal');
+  d.querySelector('.hadd').onclick=()=>{hal.insertAdjacentHTML('beforeend',`<div class="row"><input inputmode="decimal" placeholder="kg par haltère"><span class="u">kg</span><button class="x" aria-label="Retirer">×</button></div>`);hal.querySelectorAll('input').item(hal.querySelectorAll('input').length-1).focus();};
+  hal.onclick=e=>{const b=e.target.closest('.x');if(b)b.parentNode.remove();};
   d.querySelector('.addp').onclick=()=>{k.insertAdjacentHTML('beforeend',row(null));k.querySelectorAll('input[inputmode=decimal]').item(k.querySelectorAll('input[inputmode=decimal]').length-1).focus();};
   k.onclick=e=>{const b=e.target.closest('.x');if(b){b.parentNode.remove();if(!k.children.length)d.querySelector('.addp').click();}};
   d.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{d.style.display='none';if(!+b.dataset.r)return res(null);
     const out=[];k.querySelectorAll('.row').forEach(r=>{const ins=r.querySelectorAll('input');const kg=num(ins[0].value),nt=ins[1].value.trim();
       if(kg>0)out.push({kg,n:nt===''?null:Math.max(0,parseInt(nt)||0)});});
-    res(out);});
+    const hs=[];d.querySelectorAll('.hal input').forEach(i=>{const v=num(i.value);if(v>0)hs.push({kg:v});});
+    D.haltères=hs;res(out);});
 });}
 function loadsType(x){const o=x.loadsFrom&&D.exercises[x.loadsFrom];if(o&&o!==x)return 'mêmes que '+o.name;
   if(!loadsOf(x).length)return 'à régler';if(x.loadMode==='libre')return 'disques (poids libres)';return 'pile de la machine';}
