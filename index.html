@@ -454,6 +454,21 @@ async function setLoads(x,id,read){
   rebuildUndone();save();render();
   if(x.loads.length)toast('Charges : '+x.loads.map(fmt).join(' · '));
 }
+function halEditor(x,id){
+  const d=$('#dlg'),HL=D.haltères&&D.haltères.length?D.haltères:[];
+  const row=h=>`<div class="row"><input inputmode="decimal" value="${h?fmt(h.kg):''}" placeholder="kg par haltère"><span class="u">kg</span><button class="x" aria-label="Retirer">×</button></div>`;
+  d.innerHTML=`<div class="box"><p><b>Haltères</b> : chaque haltère pèse ça. Une paire = 2 haltères (ex. 12 = 24 kg).</p>
+    <div class="hal">${(HL.length?HL:[null]).map(row).join('')}</div><button class="addp hadd">+ Ajouter un haltère</button>
+    <div class="acts"><button data-r="0">Annuler</button><button class="ok" data-r="1">Enregistrer</button></div></div>`;
+  d.style.display='flex';const hal=d.querySelector('.hal');
+  d.querySelector('.hadd').onclick=()=>{hal.insertAdjacentHTML('beforeend',row(null));hal.querySelectorAll('input').item(hal.querySelectorAll('input').length-1).focus();};
+  hal.onclick=e=>{const b=e.target.closest('.x');if(b)b.parentNode.remove();};
+  d.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{d.style.display='none';if(!+b.dataset.r)return;
+    D.haltères=[...hal.querySelectorAll('input')].map(i=>num(i.value)).filter(v=>v>0).map(kg=>({kg}));
+    x.loads=libreLoads();x.loadMode='libre';x.loadsFrom=null;x.stack=[];x.addons=[];
+    rebuildUndone();refreshExo(id);save();render();
+    toast(x.loads.length?'Charges : '+x.loads.map(fmt).join(' · '):'Aucune charge possible.');});
+}
 function loadsSetup(x,id){
   const others=Object.values(D.exercises).filter(o=>o!==x&&!o.deleted&&(o.loads||[]).length&&!o.loadsFrom);
   const fin=()=>{refreshExo(id);save();render();};
@@ -461,6 +476,7 @@ function loadsSetup(x,id){
   sheet(L.length?x.name+' : '+loadsType(x)+'. Charges : '+L.map(fmt).join(' · '):'Il manque les charges possibles de '+x.name+' : sans elles, l\'app ne peut pas te proposer le poids suivant.',[
     [L.length&&!x.loadsFrom?'Modifier les charges':'Entrer les charges',()=>setLoads(x,id,null)],
     ['Mes disques (poids libres)',async()=>{const v=await disquesEditor();if(!v)return;D.disques=v;x.loads=libreLoads();x.loadMode='libre';x.loadsFrom=null;x.stack=[];x.addons=[];rebuildUndone();fin();toast(x.loads.length?'Charges : '+x.loads.map(fmt).join(' · '):'Aucune charge possible.');}],
+    ['Haltères (paires)',()=>halEditor(x,id)],
     ...(others.length?[['Même machine qu\'un autre exo',()=>sheet('Mêmes charges que…',others.map(o=>[o.name,()=>{x.loadsFrom=o.id;x.loadMode='link';rebuildUndone();fin();toast('Charges reprises de '+o.name+'.');}]))]]:[]),
   ]);
 }
