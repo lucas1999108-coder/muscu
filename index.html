@@ -20,6 +20,15 @@ h2{font-size:20px;font-weight:600}
 .muted{color:#777;font-size:16px}
 main{padding:0 16px}
 .dots{padding:6px;margin:-6px -6px 0 0}
+.burger{padding:6px;margin:-6px 6px 0 -6px;width:38px;height:38px;flex:none;fill:currentColor;background:none;border:0}
+.burger svg{width:100%;height:100%}
+#gest{position:fixed;inset:0;background:#fff;z-index:50;display:none;flex-direction:column}
+#gest.open{display:flex}
+#gest header{display:flex;align-items:center;gap:8px;padding:14px 16px;border-bottom:1px solid #ddd}
+#gest h1{font-size:22px;margin:0;flex:1}
+#gest .list{overflow-y:auto;flex:1}
+#gest .gi{display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;padding:16px;border:0;border-bottom:1px solid #eee;background:none;font-size:17px}
+#gest .gi small{color:#666;font-size:14px}
 .dots svg{width:22px;height:22px;display:block}
 .chips{display:flex;gap:4px;padding:6px 16px 10px;overflow-x:auto}
 .chip{flex:1;padding:6px 0;border:1px solid #ddd;border-radius:6px;font-size:16px}
@@ -325,7 +334,7 @@ function dbxIcon(){const on=!!DBX.tok();
 function vSeance(){
   const day=curDay(),d=D.draft,p=D.plan[day],t=new Date();
   const title=p.name||JOURS[day];
-  let h=`<header><div><div class="muted">${JOURS[t.getDay()]} ${t.getDate()} ${MOIS[t.getMonth()]}</div><h1>${esc(title)}</h1></div>
+  let h=`<header><button class="burger" data-act="gestion" aria-label="Gestion des poids"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="2.4" rx="1.2"/><rect x="3" y="11" width="18" height="2.4" rx="1.2"/><rect x="3" y="17" width="18" height="2.4" rx="1.2"/></svg></button><div><div class="muted">${JOURS[t.getDay()]} ${t.getDate()} ${MOIS[t.getMonth()]}</div><h1>${esc(title)}</h1></div>
    <div class="hd">${dbxIcon()}<button class="dots" data-act="smenu" aria-label="Menu de la séance">${DOTS}</button></div></header>
    <div class="chips">${ORDRE.map(i=>`<button class="chip ${i===day?'on':''}" data-day="${i}">${JOURS[i].slice(0,3)}</button>`).join('')}</div><main>`;
   if(!d){
@@ -357,6 +366,16 @@ function dialog(msg,val,sugg,btns){btns=btns||['Annuler','OK'];return new Promis
 });}
 const ask=(q,v)=>dialog(q,String(v??'')),confirmBox=q=>dialog(q);
 function range(txt){const m=String(txt).match(/(\d+)\D+(\d+)/);if(!m)return null;const a=+m[1],b=+m[2];return a<b?[a,b]:null;}
+function gestion(){
+  let g=$('#gest');if(!g){g=document.createElement('div');g.id='gest';document.body.appendChild(g);}
+  const names=Object.entries(D.exercises).filter(([id,x])=>!x.deleted).sort((a,b)=>a[1].name.localeCompare(b[1].name,'fr'));
+  g.innerHTML=`<header><button class="burger" data-act="gclose" aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></button><h1>Gestion des poids</h1></header>
+    <div class="list">${names.length?names.map(([id,x])=>`<button class="gi" data-act="gpick" data-id="${id}"><span>${esc(x.name)}</span><small>${esc(loadsType(x))}</small></button>`).join(''):'<p class="muted" style="padding:16px">Aucun exo pour l\'instant.</p>'}</div>`;
+  g.classList.add('open');
+  g.onclick=e=>{const b=e.target.closest('[data-act]');if(!b)return;
+    if(b.dataset.act==='gclose'){g.classList.remove('open');return;}
+    if(b.dataset.act==='gpick'){g.classList.remove('open');const id=b.dataset.id;setTimeout(()=>loadsSetup(D.exercises[id],id),0);}};
+}
 function sMenu(){
   const day=curDay(),p=D.plan[day],tok=DBX.tok();
   const it=[
@@ -398,7 +417,7 @@ function stackEditor(x){return new Promise(res=>{
   const d=$('#dlg'),st=x.stack&&x.stack.length?x.stack:[],ad=x.addons||[];
   const row=v=>`<div class="row"><input inputmode="decimal" value="${v==null?'':fmt(v)}" placeholder="kg"><span class="u">kg</span><button class="x" aria-label="Retirer">×</button></div>`;
   d.innerHTML=`<div class="box"><p><b>${esc(x.name)}</b> : une ligne par plaque (ou haltère), de la plus légère à la plus lourde.</p>
-    <div class="stk">${(st.length?st:[null]).map(row).join('')}</div><button class="addp">+ Ajouter une plaque</button>
+    <div class="stk">${(st.length?st:[null]).map(row).join('')}</div><button class="addp">+ Ajouter une plaque</button><button class="addp sug" style="display:none"></button>
     <p class="muted" style="margin:6px 0 2px">Petits poids bonus (laisse 0 s'il n'y en a pas)</p>
     <div class="bon"><input id="bn" inputmode="numeric" value="${ad.length}"> de <input id="bk" inputmode="decimal" value="${ad.length?fmt(ad[0]):'2,5'}"> kg</div>
     <div class="acts"><button data-r="0">Annuler</button><button class="ok" data-r="1">Enregistrer</button></div></div>`;
@@ -406,8 +425,14 @@ function stackEditor(x){return new Promise(res=>{
   const add=()=>{k.insertAdjacentHTML('beforeend',row(null));const ins=k.querySelectorAll('input');const last=ins[ins.length-1];
     const prev=[...ins].map(i=>num(i.value)).filter(v=>v!=null);if(prev.length>1)last.placeholder=fmt(r2(prev[prev.length-1]+(prev[prev.length-1]-prev[prev.length-2])))+' ?';
     last.focus();k.scrollTop=k.scrollHeight;};
-  d.querySelector('.addp').onclick=add;
-  k.onclick=e=>{const b=e.target.closest('.x');if(b){b.parentNode.remove();if(!k.children.length)add();}};
+  const sb=d.querySelector('.sug');
+  const nextS=()=>{const v=[...k.querySelectorAll('input')].map(i=>num(i.value)).filter(v=>v!=null);return v.length>1?r2(v[v.length-1]+(v[v.length-1]-v[v.length-2])):null;};
+  const upd=()=>{const n=nextS();sb.style.display=n>0?'':'none';if(n>0)sb.textContent='+ '+fmt(n)+' kg (suite)';};
+  sb.onclick=()=>{const n=nextS();if(!(n>0))return;const e=[...k.querySelectorAll('input')].find(i=>i.value.trim()==='');
+    if(e)e.value=fmt(n);else k.insertAdjacentHTML('beforeend',row(n));k.scrollTop=k.scrollHeight;upd();};
+  k.oninput=upd;setTimeout(upd);
+  d.querySelector('.addp').onclick=()=>{add();upd();};
+  k.onclick=e=>{const b=e.target.closest('.x');if(b){b.parentNode.remove();if(!k.children.length)add();upd();}};
   k.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();add();}};
   d.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{d.style.display='none';if(!+b.dataset.r)return res(null);
     const stack=[...new Set([...k.querySelectorAll('input')].map(i=>num(i.value)).filter(v=>v!=null&&v>=0))].sort((a,b)=>a-b);
@@ -428,7 +453,7 @@ function loadsSetup(x,id){
   const others=Object.values(D.exercises).filter(o=>o!==x&&!o.deleted&&(o.loads||[]).length&&!o.loadsFrom);
   const fin=()=>{refreshExo(id);save();render();};
   const L=loadsOf(x);
-  sheet(L.length?'Charges de '+x.name+' : '+L.map(fmt).join(' · '):'Il manque les charges possibles de '+x.name+' : sans elles, l\'app ne peut pas te proposer le poids suivant.',[
+  sheet(L.length?x.name+' : '+loadsType(x)+'. Charges : '+L.map(fmt).join(' · '):'Il manque les charges possibles de '+x.name+' : sans elles, l\'app ne peut pas te proposer le poids suivant.',[
     [L.length&&!x.loadsFrom?'Modifier les charges':'Entrer les charges',()=>setLoads(x,id,null)],
     ['Mes disques (poids libres)',async()=>{const v=await disquesEditor();if(!v)return;D.disques=v;x.loads=libreLoads();x.loadMode='libre';x.loadsFrom=null;x.stack=[];x.addons=[];rebuildUndone();fin();toast(x.loads.length?'Charges : '+x.loads.map(fmt).join(' · '):'Aucune charge possible.');}],
     ...(others.length?[['Même machine qu\'un autre exo',()=>sheet('Mêmes charges que…',others.map(o=>[o.name,()=>{x.loadsFrom=o.id;x.loadMode='link';rebuildUndone();fin();toast('Charges reprises de '+o.name+'.');}]))]]:[]),
@@ -451,6 +476,8 @@ function disquesEditor(){return new Promise(res=>{
       if(kg>0)out.push({kg,n:nt===''?null:Math.max(0,parseInt(nt)||0)});});
     res(out);});
 });}
+function loadsType(x){const o=x.loadsFrom&&D.exercises[x.loadsFrom];if(o&&o!==x)return 'mêmes que '+o.name;
+  if(!loadsOf(x).length)return 'à régler';if(x.loadMode==='libre')return 'disques (poids libres)';return 'pile de la machine';}
 const loadsLabel=x=>x.loadMode==='link'&&D.exercises[x.loadsFrom]?'mêmes que '+D.exercises[x.loadsFrom].name:loadsOf(x).length?loadsOf(x).length+' charges':'à régler';
 function eMenu(id){
   const x=D.exercises[id],day=D.draft.day,L=D.plan[day].exos,i=L.indexOf(id);
@@ -590,9 +617,10 @@ document.addEventListener('click',e=>{
   else if(a==='cday'){const L=D.sessions.map((x,i)=>[x,i]).filter(([x])=>x.date===b.dataset.date);
     if(L.length===1)openEdit(L[0][1]);else sheet('Quelle séance ?',L.map(([x,i])=>[x.name,()=>openEdit(i)]));}
   else if(a==='smenu')sMenu();
+  else if(a==='gestion')gestion();
   else if(a==='emenu')eMenu(b.dataset.id);
   else if(a==='dbx'){if(!DBX.tok())connect();else toast(D.pending?'Dropbox connecté. Envoi en attente, il partira dès que possible.':'Dropbox connecté. Tout est sauvegardé.');}
-  else if(a==='loads')loadsSetup(D.exercises[b.dataset.id],b.dataset.id);
+  else if(a==='loads')gestion();
   else if(a==='stuck'){const id=b.dataset.id,x=D.exercises[id],L=loadsOf(x);
     sheet('Tu as atteint le haut de ta fourchette sur '+x.name+', mais il n\'y a pas de charge plus lourde que '+fmt(L[L.length-1])+' kg dans la liste. Ajoute-en une pour progresser.',[
       [x.loadsFrom&&D.exercises[x.loadsFrom]?'Modifier les charges de '+D.exercises[x.loadsFrom].name:'Modifier les charges',()=>{const o=x.loadsFrom&&D.exercises[x.loadsFrom];setLoads(o||x,o?o.id:id,null).then(()=>{refreshExo(id);save();render();});}]]);}
@@ -656,7 +684,7 @@ async function api(url,arg,body){
   }
   return null;
 }
-function exportData(){return{version:1,app:'suivi-muscu',savedAt:new Date().toISOString(),exercises:D.exercises,plan:D.plan,sessions:D.sessions,gone:D.gone||[]};}
+function exportData(){return{version:1,app:'suivi-muscu',savedAt:new Date().toISOString(),exercises:D.exercises,plan:D.plan,sessions:D.sessions,gone:D.gone||[],disques:D.disques||null};}
 async function exportFile(){
   const name='suivi-muscu-'+today()+'.json',txt=JSON.stringify(exportData(),null,1);
   try{const f=new File([txt],name,{type:'application/json'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:name});return;}}catch(e){if(e&&e.name==='AbortError')return;}
@@ -696,6 +724,7 @@ function merge(j){
   D.sessions.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0);
   for(const k in j.exercises||{})if(!D.exercises[k])D.exercises[k]=j.exercises[k];
   if(!Object.values(D.plan).some(p=>p.exos.length||p.name))D.plan=j.plan;
+  if(!(D.disques&&D.disques.length)&&j.disques)D.disques=j.disques;
   return n;
 }
 async function dlRemote(){try{const r=await api('https://content.dropboxapi.com/2/files/download',{path:FILE});return r&&r.ok;}catch(e){return false;}}
