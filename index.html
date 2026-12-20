@@ -101,7 +101,7 @@ nav svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.8;st
 .bon input{width:64px;font-size:19px;text-align:center;padding:8px;border:1px solid #ccc;border-radius:8px}
 #toast{position:fixed;left:16px;right:16px;bottom:calc(80px + env(safe-area-inset-bottom));background:#000;color:#fff;border-radius:8px;padding:12px 14px;font-size:17px;display:none;z-index:12;align-items:center;justify-content:space-between;gap:10px}
 #dlg{position:fixed;inset:0;background:rgba(0,0,0,.25);display:none;align-items:center;justify-content:center;z-index:20;padding:24px}
-#dlg .box{background:#fff;border-radius:12px;padding:18px;width:100%;max-width:360px}
+#dlg .box{background:#fff;border-radius:12px;padding:18px;width:100%;max-width:360px;max-height:86vh;overflow-y:auto;-webkit-overflow-scrolling:touch}
 #dlg p{white-space:pre-line;margin-bottom:12px;font-size:18px}
 #dlg input{text-align:left;margin-bottom:14px}
 #dlg .acts{display:flex;gap:8px;justify-content:flex-end}
@@ -370,7 +370,7 @@ function range(txt){const m=String(txt).match(/(\d+)\D+(\d+)/);if(!m)return null
 function gestion(){
   let g=$('#gest');if(!g){g=document.createElement('div');g.id='gest';document.body.appendChild(g);}
   const ids=Object.keys(D.exercises).filter(k=>!D.exercises[k].deleted);let h='',used=new Set();
-  const row=i=>`<button class="gi" data-act="gpick" data-id="${i}"><span>${esc(D.exercises[i].name)}</span><small>${esc(loadsType(D.exercises[i]))}</small></button>`;
+  const row=i=>`<button class="gi" data-act="gpick" data-id="${i}"><span>${esc(D.exercises[i].name)}</span><small>${esc(loadsType(D.exercises[i]))}${loadsOf(D.exercises[i]).length?' · '+loadsOf(D.exercises[i]).length+' charges':''}</small></button>`;
   ORDRE.forEach(d=>{const L=D.plan[d].exos.filter(i=>ids.includes(i));if(!L.length)return;L.forEach(i=>used.add(i));h+=`<div class="gh">${esc(D.plan[d].name||JOURS[d])}</div>`+L.map(row).join('');});
   const rest=ids.filter(i=>!used.has(i)).sort((a,b)=>D.exercises[a].name.localeCompare(D.exercises[b].name,'fr'));
   if(rest.length)h+='<div class="gh">Sans jour</div>'+rest.map(row).join('');
@@ -470,14 +470,14 @@ function halEditor(x,id){
     toast(x.loads.length?'Charges : '+x.loads.map(fmt).join(' · '):'Aucune charge possible.');});
 }
 function loadsSetup(x,id){
-  const others=Object.values(D.exercises).filter(o=>o!==x&&!o.deleted&&(o.loads||[]).length&&!o.loadsFrom);
+  const others=Object.values(D.exercises).filter(o=>o!==x&&!o.deleted).sort((a,b)=>a.name.localeCompare(b.name,'fr'));
   const fin=()=>{refreshExo(id);save();render();};
   const L=loadsOf(x);
   sheet(L.length?x.name+' : '+loadsType(x)+'. Charges : '+L.map(fmt).join(' · '):'Il manque les charges possibles de '+x.name+' : sans elles, l\'app ne peut pas te proposer le poids suivant.',[
     [L.length&&!x.loadsFrom?'Modifier les charges':'Entrer les charges',()=>setLoads(x,id,null)],
     ['Mes disques (poids libres)',async()=>{const v=await disquesEditor();if(!v)return;D.disques=v;x.loads=libreLoads();x.loadMode='libre';x.loadsFrom=null;x.stack=[];x.addons=[];rebuildUndone();fin();toast(x.loads.length?'Charges : '+x.loads.map(fmt).join(' · '):'Aucune charge possible.');}],
     ['Haltères (paires)',()=>halEditor(x,id)],
-    ...(others.length?[['Même machine qu\'un autre exo',()=>sheet('Mêmes charges que…',others.map(o=>[o.name,()=>{x.loadsFrom=o.id;x.loadMode='link';rebuildUndone();fin();toast('Charges reprises de '+o.name+'.');}]))]]:[]),
+    ...(others.length?[['Même machine qu\'un autre exo',()=>sheet('Mêmes charges que…',others.map(o=>[o.name+(loadsOf(o).length?'':' (à régler)'),async()=>{if(!loadsOf(o).length){await setLoads(o,o.id,null);if(!loadsOf(o).length)return;}x.loadsFrom=o.id;x.loadMode='link';rebuildUndone();fin();toast('Charges reprises de '+o.name+'.');}]))]]:[]),
   ]);
 }
 // Mes disques (poids libres) : une fois pour toutes. n = nombre total de disques de ce poids (les deux côtés ensemble), vide = sans limite
@@ -489,20 +489,15 @@ function disquesEditor(){return new Promise(res=>{
   const row=p=>`<div class="row"><input inputmode="decimal" value="${p?fmt(p.kg):''}" placeholder="kg"><span class="u">kg</span><input inputmode="numeric" value="${p&&p.n!=null?p.n:''}" placeholder="nombre (vide = sans limite)"><button class="x" aria-label="Retirer">×</button></div>`;
   d.innerHTML=`<div class="box"><p><b>Mes disques</b> : un poids par ligne, nombre total (les deux côtés ensemble). Vide = sans limite.</p>
     <div class="stk">${(L.length?L:[null]).map(row).join('')}</div><button class="addp">+ Ajouter un poids</button>
-    <p><b>Haltères</b> : une paire = 2 haltères identiques (ex. 12 et 12 = 24 kg). Chaque haltère se choisit seul.</p>
-    <div class="hal">${HL.map(h=>`<div class="row"><input inputmode="decimal" value="${fmt(h.kg)}" placeholder="kg par haltère"><span class="u">kg</span><button class="x" aria-label="Retirer">×</button></div>`).join('')}</div><button class="addp hadd">+ Ajouter un haltère</button>
+
     <div class="acts"><button data-r="0">Annuler</button><button class="ok" data-r="1">Enregistrer</button></div></div>`;
   d.style.display='flex';const k=d.querySelector('.stk');
-  const hal=d.querySelector('.hal');
-  d.querySelector('.hadd').onclick=()=>{hal.insertAdjacentHTML('beforeend',`<div class="row"><input inputmode="decimal" placeholder="kg par haltère"><span class="u">kg</span><button class="x" aria-label="Retirer">×</button></div>`);hal.querySelectorAll('input').item(hal.querySelectorAll('input').length-1).focus();};
-  hal.onclick=e=>{const b=e.target.closest('.x');if(b)b.parentNode.remove();};
   d.querySelector('.addp').onclick=()=>{k.insertAdjacentHTML('beforeend',row(null));k.querySelectorAll('input[inputmode=decimal]').item(k.querySelectorAll('input[inputmode=decimal]').length-1).focus();};
   k.onclick=e=>{const b=e.target.closest('.x');if(b){b.parentNode.remove();if(!k.children.length)d.querySelector('.addp').click();}};
   d.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{d.style.display='none';if(!+b.dataset.r)return res(null);
     const out=[];k.querySelectorAll('.row').forEach(r=>{const ins=r.querySelectorAll('input');const kg=num(ins[0].value),nt=ins[1].value.trim();
       if(kg>0)out.push({kg,n:nt===''?null:Math.max(0,parseInt(nt)||0)});});
-    const hs=[];d.querySelectorAll('.hal input').forEach(i=>{const v=num(i.value);if(v>0)hs.push({kg:v});});
-    D.haltères=hs;res(out);});
+    res(out);});
 });}
 function loadsType(x){const o=x.loadsFrom&&D.exercises[x.loadsFrom];if(o&&o!==x)return 'mêmes que '+o.name;
   if(!loadsOf(x).length)return 'à régler';if(x.loadMode==='libre')return 'disques (poids libres)';return 'pile de la machine';}
