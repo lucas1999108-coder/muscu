@@ -209,7 +209,7 @@ function loadsOf(x,n){n=n||0;const o=x.loadsFrom&&D.exercises[x.loadsFrom];if(o&
 const loadsSet=x=>loadsOf(x).length>0;
 const upW=(w,x)=>loadsOf(x).find(v=>v>w+1e-9)??w;
 const dnW=(w,x)=>[...loadsOf(x)].reverse().find(v=>v<w-1e-9)??w;
-function next(p,[min,max],x){
+function next(p,[min,max],x,K){
   if(!p)return{w:null,r:null};
   const w=p.weight,r=p.reps;
   if(r==null)return{w,r:null}; // poids de départ sans reps connues
@@ -219,7 +219,7 @@ function next(p,[min,max],x){
   if(p.feel==='lourd')return{w:dn,r:min};
   if(r>=max)return up===w?{w,r:max,stuck:1}:{w:up,r:min};
   if(r<min)return{w:dn,r:min};
-  return{w,r:r+1};
+  return{w,r:K%2===0?r:r+1}; // +1 rep une séance sur deux : K = nombre de séances passées avec cet exo
 }
 // Série bonus : son objectif ne change jamais ; le poids monte quand l'objectif est atteint ou « trop léger », baisse si « trop lourd »
 function nextBonus(p,target,x){
@@ -231,10 +231,11 @@ function nextBonus(p,target,x){
 const mk=(type,s,sid)=>({type,sid:sid||type,weight:s.w,reps:s.r,target:s.r,done:false,feel:'',stuck:s.stuck?1:0});
 function buildExo(id){
   const x=D.exercises[id],b=x.base||{},bp=v=>v==null?null:{weight:v,reps:null};
-  const top=next(prev(id,s=>s.type==='top')||bp(b.top),x.top,x);
+  const K=D.sessions.filter(s=>s.exos.some(e=>e.id===id)).length;
+  const top=next(prev(id,s=>s.type==='top')||bp(b.top),x.top,x,K);
   return{id,sets:x.slots.map(sl=>{
     if(sl.k==='top')return mk('top',top);
-    if(sl.k==='back')return mk('back',next(prev(id,s=>s.type==='back')||bp(b.back),x.back,x));
+    if(sl.k==='back')return mk('back',next(prev(id,s=>s.type==='back')||bp(b.back),x.back,x,K));
     const p=prev(id,s=>s.sid===sl.id);return mk('extra',p?nextBonus(p,sl.target,x):{w:sl.base??top.w,r:sl.target},sl.id);
   })};
 }
@@ -317,7 +318,7 @@ const COLS='<div class="row cols"><span></span><span>kg</span><span>reps</span><
 function setRows(e,ei,x){return e.sets.map((s,si)=>{const at=`data-e="${ei}" data-s="${si}"`;
   return`<div class="set" data-e="${ei}" data-i="${si}"><div class="row"><div class="lab">${label(s,x)}</div>
     <input inputmode="decimal" aria-label="Poids en kg" ${at} data-f="weight" value="${fmt(s.weight)}">
-    <input inputmode="numeric" aria-label="Reps" ${at} data-f="reps" value="${s.reps??''}">
+    <input inputmode="numeric" aria-label="Reps" ${at} data-f="reps" value="${s.done?(s.reps??''):''}" placeholder="${s.target??''}">
     <button class="chk ${s.done?'on':''}" ${at} data-act="done" aria-label="Série faite"></button></div>
     ${s.done?`<div class="row"><span></span><div class="feel" style="grid-column:2/4">
     <button class="pill ${s.feel==='lourd'?'on':''}" ${at} data-act="lourd">Trop lourd</button>
@@ -630,7 +631,7 @@ document.addEventListener('click',e=>{
     newDraft(day);render();return;
   }
   const a=b.dataset.act,T=tgt(),s=T&&b.dataset.e!=null?T.exos[b.dataset.e].sets[b.dataset.s]:null;
-  if(a==='done'){if(!s.done&&(s.weight==null||s.reps==null)){toast('Entre le poids et les reps avant de cocher (0 kg pour le poids du corps).');return;}s.done=!s.done;if(!s.done)s.feel='';if(!editing)D.draft.touched=Date.now();save();render();}
+  if(a==='done'){if(!s.done&&(s.weight==null||s.reps==null||!s.rt)){toast('Entre le poids et les reps avant de cocher (0 kg pour le poids du corps).');return;}s.done=!s.done;if(!s.done)s.feel='';if(!editing)D.draft.touched=Date.now();save();render();}
   else if(a==='lourd'||a==='leger'){s.feel=s.feel===a?'':a;save();render();}
   else if(a==='finish')finish();
   else if(a==='edit')openEdit(+b.dataset.idx);
@@ -653,7 +654,7 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('input',e=>{
   const t=e.target;
-  if(t.dataset.f&&tgt()){if(!editing)D.draft.touched=Date.now();const s=tgt().exos[t.dataset.e].sets[t.dataset.s];s[t.dataset.f]=t.dataset.f==='reps'?(parseInt(t.value)||null):num(t.value);save();}
+  if(t.dataset.f&&tgt()){if(!editing)D.draft.touched=Date.now();const s=tgt().exos[t.dataset.e].sets[t.dataset.s];s[t.dataset.f]=t.dataset.f==='reps'?(parseInt(t.value)||null):num(t.value);if(t.dataset.f==='reps')s.rt=1;save();}
   if(t.dataset.act==='sel'){sel=t.value;render();}
 });
 
