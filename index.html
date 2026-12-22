@@ -424,6 +424,9 @@ if(!D.v3){mig3();
   [...D.sessions,...(D.draft?[D.draft]:[])].forEach(S=>S.exos.forEach(e=>e.sets.forEach(s=>{if(!s.done&&!s.rt)s.reps=null;delete s.rt;})));
   D.fixDraft=1;D.v3=true;save();}
 if(!D.v5){D.fixDraft=1;D.v5=true;save();} // nouveau calcul des objectifs (22/12/2026)
+// Le top set passe toujours avant le back off (seules les séries bonus se déplacent). Remet aussi en ordre la séance en cours, sans toucher aux valeurs.
+function topFirst(L,k){const t=L.findIndex(z=>z[k]==='top'),b=L.findIndex(z=>z[k]==='back');if(t<0||b<0||b>t)return false;[L[t],L[b]]=[L[b],L[t]];return true;}
+{let n=0;Object.values(D.exercises).forEach(x=>{n+=topFirst(x.slots,'k');});if(D.draft)D.draft.exos.forEach(e=>{n+=topFirst(e.sets,'type');});if(n)save();}
 // Séance en cours remise à jour après un changement du programme (fait ici, une fois tout le code chargé)
 if(D.fixDraft){const d=D.draft;if(d){if(!d.exos.some(e=>e.sets.some(z=>z.done)))newDraft(d.day);else{D.plan[d.day].exos.forEach(id=>{if(D.exercises[id]&&!D.exercises[id].deleted&&!d.exos.some(e=>e.id===id))refreshExo(id);});rebuildUndone();}}delete D.fixDraft;save();}
 openToday(true);
@@ -620,7 +623,7 @@ function pFiche(id){
   const dj=Object.keys(D.plan).filter(d=>D.plan[d].exos.includes(id)).map(Number),cd=D.draft?D.draft.day:new Date().getDay(),bd=buildExo(id,dj.includes(cd)?cd:dj[0]);
   h+=`<h2>Prochain objectif</h2>${bd.sets.filter(s=>s.type!=='extra'&&s.weight!=null).map(s=>`<div class="lig"><span class="nm">${setName(s,x)}<br><span class="muted" style="font-weight:400">${POURQUOI[s.why]||''}</span></span><b>${fmt(s.weight)} kg × ${s.target}</b></div>`).join('')}`;
   h+=`<h2>Reps visées</h2>${[['top','Top set'],['back','Back off']].map(([t,n])=>`<div class="lig" style="gap:6px"><span class="nm">${n}</span>${mini(t+'0',x[t][0],n+' minimum')}<span class="a">à</span>${mini(t+'1',x[t][1],n+' maximum')}</div>`).join('')}
-    <h2>Séries</h2>${x.slots.map((z,i)=>`<div class="lig"><span class="nm" style="padding-left:2px">${z.k==='extra'?`<button data-p="snom" data-i="${i}" style="font-weight:600;text-align:left">${esc(z.name||'Série bonus')}</button>`:z.k==='top'?'Top set':'Back off'}</span>${z.k==='extra'?mini('obj'+i,z.target,'Reps'):''}${i?`<button class="ic" data-p="smonte" data-i="${i}" aria-label="Monter la série">${I.haut}</button>`:''}${z.k==='extra'?`<button class="ic" data-p="ssup" data-i="${i}" aria-label="Supprimer la série">${I.x}</button>`:''}</div>`).join('')}
+    <h2>Séries</h2>${x.slots.map((z,i)=>`<div class="lig"><span class="nm" style="padding-left:2px">${z.k==='extra'?`<button data-p="snom" data-i="${i}" style="font-weight:600;text-align:left">${esc(z.name||'Série bonus')}</button>`:z.k==='top'?'Top set':'Back off'}</span>${z.k==='extra'?mini('obj'+i,z.target,'Reps'):''}${z.k==='extra'&&i?`<button class="ic" data-p="smonte" data-i="${i}" aria-label="Monter la série">${I.haut}</button>`:''}${z.k==='extra'&&i<x.slots.length-1?`<button class="ic" data-p="sdesc" data-i="${i}" aria-label="Descendre la série">${I.bas}</button>`:''}${z.k==='extra'?`<button class="ic" data-p="ssup" data-i="${i}" aria-label="Supprimer la série">${I.x}</button>`:''}</div>`).join('')}
     <button class="addp" style="margin-top:12px" data-p="splus">+ Série bonus</button>
     <button class="btn vide" data-p="courbe">Voir sa courbe</button><button class="btn rouge" data-p="xsup">Supprimer cet exo</button></main>`;
   return h;
@@ -666,6 +669,7 @@ $('#pan').addEventListener('click',async e=>{
     else if((q=a.match(/^(top|back)([01])$/))){const R=[...x[q[1]]];R[q[2]]+=dl;if(R[0]>=1&&R[1]<=50&&R[0]<R[1]){x[q[1]]=R;maj(id);}}
     else if((q=a.match(/^obj(\d+)$/))){const z=x.slots[q[1]];if(z.target+dl>0){z.target+=dl;maj(id);}}
     else if(a==='smonte'){[x.slots[i-1],x.slots[i]]=[x.slots[i],x.slots[i-1]];maj(id);}
+    else if(a==='sdesc'){[x.slots[i+1],x.slots[i]]=[x.slots[i],x.slots[i+1]];maj(id);}
     else if(a==='snom'){const n=await ask('Nom de la série',x.slots[i].name||'Série bonus');if(n){x.slots[i].name=n;maj(id);}}
     else if(a==='ssup'){if(await confirmBox('Supprimer « '+(x.slots[i].name||'Série bonus')+' » ?','Supprimer')){x.slots.splice(i,1);maj(id);}}
     else if(a==='splus'){x.slots.push({k:'extra',id:'s'+Date.now().toString(36),name:'Série bonus',target:x.top[1]});maj(id);}
