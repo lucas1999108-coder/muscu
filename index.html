@@ -496,6 +496,9 @@ const setName=(s,x)=>s.type==='top'?'Top set':s.type==='back'?'Back off':esc((x&
 const full=e=>e.sets.length>0&&e.sets.every(s=>s.done);
 const openId=T=>{if(openX!==undefined)return openX;const e=T.exos.find(e=>!full(e));return e?e.id:null;};
 const rond=e=>{const n=e.sets.filter(s=>s.done).length;return n&&n===e.sets.length?`<span class="rond ok">${I.ok}</span>`:`<span class="rond ${n?'mi':''}"></span>`;};
+// Série bonus réussie dans la fourchette du top set, au moins aussi lourde, et top set pas encore fait : elle peut le remplacer
+function canTop(s,ei,x){if(editing||!D.draft||!x||s.type!=='extra'||!s.done||s.reps<x.top[0])return false;
+  const t=D.draft.exos[ei].sets.find(z=>z.type==='top');return!!t&&!t.done&&(t.weight==null||s.weight>=t.weight);}
 function setRow(s,si,ei,x){
   const at=`data-e="${ei}" data-s="${si}"`,L=x&&loadsSet(x),b=(f,d,t)=>`<button ${at} data-act="step" data-k="${f}" data-d="${d}" aria-label="${t}">${d>0?'+':'−'}</button>`;
   return`<div class="set" data-e="${ei}" data-i="${si}"><div class="sl"><span>${setName(s,x)}</span></div><div class="sr">
@@ -503,7 +506,7 @@ function setRow(s,si,ei,x){
     `<div class="stp w ${L?'':'seul'}">${L?b('weight',-1,'Poids en dessous'):''}<label><input inputmode="decimal" aria-label="Poids en kg" ${at} data-f="weight" class="${s.wt||editing&&editing.o?'':'prop'}" value="${fmt(s.weight)}"><small>kg</small></label>${L?b('weight',1,'Poids au-dessus'):''}</div>
     <div class="stp">${b('reps',-1,'Une rep de moins')}<label><input inputmode="numeric" aria-label="Reps" ${at} data-f="reps" value="${s.reps??''}" placeholder="${s.target??''}"><small>reps</small></label>${b('reps',1,'Une rep de plus')}</div>`}
     <button class="chk ${s.done?'on':''}" ${at} data-act="done" aria-label="${s.done?'Corriger la série':'Série faite'}">${I.ok}</button></div>
-    ${s.done?`<div class="feel"><button class="pill ${s.feel==='lourd'?'on':''}" ${at} data-act="lourd">${I.bas}Trop lourd</button><button class="pill ${s.feel==='leger'?'on':''}" ${at} data-act="leger">${I.haut}Trop léger</button></div>`:`<div class="des">${esc(platesTxt(s.weight,x))}</div>${s.stuck&&x&&!editing?`<button class="regl" style="margin:10px 0 0" data-act="fiche" data-id="${x.id}">${PIC.non}Poids max de ta liste : ajoute plus lourd</button>`:''}`}</div>`;}
+    ${s.done?`<div class="feel"><button class="pill ${s.feel==='lourd'?'on':''}" ${at} data-act="lourd">${I.bas}Trop lourd</button><button class="pill ${s.feel==='leger'?'on':''}" ${at} data-act="leger">${I.haut}Trop léger</button></div>${canTop(s,ei,x)?`<button class="btn2" style="width:100%;margin-top:10px;padding:12px" ${at} data-act="entop">En faire mon top set</button>`:''}`:`<div class="des">${esc(platesTxt(s.weight,x))}</div>${s.stuck&&x&&!editing?`<button class="regl" style="margin:10px 0 0" data-act="fiche" data-id="${x.id}">${PIC.non}Poids max de ta liste : ajoute plus lourd</button>`:''}`}</div>`;}
 // Liste des exos : un seul ouvert à la fois, les autres tiennent sur une ligne
 function exList(T){
   const o=openId(T);
@@ -789,6 +792,11 @@ document.addEventListener('click',e=>{
     if(b.dataset.k==='weight'){const L=loadsOf(x);s.weight=s.weight==null?L[0]:d>0?upW(s.weight,x):dnW(s.weight,x);s.wt=1;}
     else{const z=s.reps??s.target;s.reps=z==null?(x&&x[s.type]?x[s.type][0]:10):Math.max(1,Math.min(100,z+d));}
     save();render();return;}
+  if(a==='entop'){const e=T.exos[b.dataset.e],x=D.exercises[e.id];if(!canTop(s,b.dataset.e,x))return;
+    const av=JSON.stringify([x.slots,e.sets]),t=e.sets.find(z=>z.type==='top');openX=e.id;
+    Object.assign(t,{weight:s.weight,reps:s.reps,feel:s.feel,done:true,wt:1,stuck:0});
+    e.sets=e.sets.filter(z=>z!==s);x.slots=x.slots.filter(z=>z.id!==s.sid);save();render();
+    toast('Top set : '+fmt(t.weight)+' kg × '+t.reps+'. Série bonus retirée.','Annuler',()=>{const q=D.draft&&D.draft.exos.find(z=>z.id===e.id);if(!q)return;[x.slots,q.sets]=JSON.parse(av);save();render();});return;}
   if(a==='done'){openX=openId(T);if(!s.done&&s.reps==null&&s.target!=null)s.reps=s.target;if(!s.done&&navigator.vibrate)navigator.vibrate(15);
     if(!s.done&&bad(s)){toast(bad(s));return;}s.done=!s.done;if(!s.done)s.feel='';if(!editing)D.draft.touched=Date.now();save();render();}
   else if(a==='lourd'||a==='leger'){s.feel=s.feel===a?'':a;save();render();}
