@@ -373,10 +373,11 @@ function buildExo(id,day){
   // le back off ne rattrape pas le top set, sauf si Lucas fait déjà les deux au même poids
   const lt=ht[0]?ht[0].weight:b.top,lb=hb[0]&&hb[0].weight;
   if(lb!=null&&lt!=null&&top.w!=null&&lb<lt&&back.w>lb&&back.w>=top.w)back={w:lb,r:Math.max(x.back[0],hb[1]&&hb[1].weight===lb&&hb[1].reps>=hb[0].reps?hb[0].reps+1:hb[0].reps),why:'top'};
-  return{id,sets:x.slots.map(sl=>{
+  const iB=x.slots.findIndex(z=>z.k==='back');
+  return{id,sets:x.slots.map((sl,i)=>{
     if(sl.k==='top')return mk('top',top);
     if(sl.k==='back')return mk('back',back);
-    const p=hist(id,s=>s.sid===sl.id,day);return mk('extra',p.length?nextBonus(p,sl.target,x):{w:sl.base??top.w,r:sl.target},sl.id);
+    const p=hist(id,s=>s.sid===sl.id,day);return mk('extra',p.length?nextBonus(p,sl.target,x):{w:sl.base??(iB>=0&&i>iB?back.w:top.w),r:sl.target},sl.id);
   })};
 }
 function newDraft(day){openX=undefined;D.draft={date:today(),day,at:Date.now(),touched:0,exos:D.plan[day].exos.filter(id=>D.exercises[id]&&!D.exercises[id].deleted).map(i=>buildExo(i,day))};save();}
@@ -496,9 +497,9 @@ const setName=(s,x)=>s.type==='top'?'Top set':s.type==='back'?'Back off':esc((x&
 const full=e=>e.sets.length>0&&e.sets.every(s=>s.done);
 const openId=T=>{if(openX!==undefined)return openX;const e=T.exos.find(e=>!full(e));return e?e.id:null;};
 const rond=e=>{const n=e.sets.filter(s=>s.done).length;return n&&n===e.sets.length?`<span class="rond ok">${I.ok}</span>`:`<span class="rond ${n?'mi':''}"></span>`;};
-// Série bonus réussie dans la fourchette du top set, au moins aussi lourde, et top set pas encore fait : elle peut le remplacer
+// Série bonus placée AVANT le top set (tentative lourde), réussie dans sa fourchette, au moins aussi lourde, et top set pas encore fait : elle peut le remplacer
 function canTop(s,ei,x){if(editing||!D.draft||!x||s.type!=='extra'||!s.done||s.reps<x.top[0])return false;
-  const t=D.draft.exos[ei].sets.find(z=>z.type==='top');return!!t&&!t.done&&(t.weight==null||s.weight>=t.weight);}
+  const L=D.draft.exos[ei].sets,t=L.find(z=>z.type==='top');return!!t&&L.indexOf(s)<L.indexOf(t)&&!t.done&&(t.weight==null||s.weight>=t.weight);}
 function setRow(s,si,ei,x){
   const at=`data-e="${ei}" data-s="${si}"`,L=x&&loadsSet(x),b=(f,d,t)=>`<button ${at} data-act="step" data-k="${f}" data-d="${d}" aria-label="${t}">${d>0?'+':'−'}</button>`;
   return`<div class="set" data-e="${ei}" data-i="${si}"><div class="sl"><span>${setName(s,x)}</span></div><div class="sr">
@@ -678,7 +679,7 @@ $('#pan').addEventListener('click',async e=>{
     else if(a==='sdesc'){[x.slots[i+1],x.slots[i]]=[x.slots[i],x.slots[i+1]];maj(id);}
     else if(a==='snom'){const n=await ask('Nom de la série',x.slots[i].name||'Série bonus');if(n){x.slots[i].name=n;maj(id);}}
     else if(a==='ssup'){if(await confirmBox('Supprimer « '+(x.slots[i].name||'Série bonus')+' » ?','Supprimer')){x.slots.splice(i,1);maj(id);}}
-    else if(a==='splus'){x.slots.push({k:'extra',id:'s'+Date.now().toString(36),name:'Série bonus',target:x.top[1]});maj(id);}
+    else if(a==='splus'){x.slots.push({k:'extra',id:'s'+Date.now().toString(36),name:'Série bonus',target:x.back[0]});maj(id);}
     else if(a==='courbe'){sel=id;pan=null;editing=null;tab='suivi';render();scrollTo(0,0);}
     else if(a==='xsup'){if(!await confirmBox('Supprimer '+x.name+' de tous les jours ?\nSon historique est gardé : recrée-le avec le même nom pour le retrouver.'+lostTxt(id),'Supprimer'))return;
       for(const k in D.plan)D.plan[k].exos=D.plan[k].exos.filter(z=>z!==id);x.deleted=true;if(D.draft)D.draft.exos=D.draft.exos.filter(e=>e.id!==id);pan=pan&&pan.back||null;save();render();}}
