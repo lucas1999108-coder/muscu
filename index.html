@@ -300,7 +300,10 @@ function combos(cotes){
   [...(D.disques||[])].filter(p=>p.kg>0).sort((a,b)=>b.kg-a.kg).forEach(p=>{const lim=p.n==null?999:Math.floor(p.n/cotes);
     [...M].forEach(([v,l])=>{for(let c=1;c<=lim;c++){const t=r2(v+c*p.kg);if(t>max)break;const n=[...l,...Array(c).fill(p.kg)],o=M.get(t);if(!o||o.length>n.length)M.set(t,n);}});});
   return combV[cotes]=M;}
-function loadsOf(x){x=rootOf(x);const c=x.loadMode==='disques'?2:x.loadMode==='disque1'?1:0;
+function loadsOf(x){const L=loadsVrai(x);return x.rond?[...new Set(L.map(Math.floor))].filter(v=>v>0):L;}
+// Poids réel derrière un poids affiché sans virgule
+const vrai=(w,x)=>x.rond?loadsVrai(x).find(v=>Math.floor(v)===w)??w:w;
+function loadsVrai(x){x=rootOf(x);const c=x.loadMode==='disques'?2:x.loadMode==='disque1'?1:0;
   if(c)return[...combos(c).keys()].map(v=>r2(v*c+(x.bar||0))).filter(v=>v>0).sort((a,b)=>a-b);
   if(x.loadMode==='halteres')return[...new Set((D.haltères||[]).map(h=>h.kg))].sort((a,b)=>a-b);
   return x.stack&&x.stack.length?pileLoads(x):x.loads||[];}
@@ -308,7 +311,7 @@ function loadsOf(x){x=rootOf(x);const c=x.loadMode==='disques'?2:x.loadMode==='d
 function pileLoads(x){const S=[...x.stack].sort((a,b)=>a-b),A=x.addons||[];
   return S.flatMap((v,i)=>{const L=[v];let t=v;for(const a of A){t=r2(t+a);if(i<S.length-1&&t>=S[i+1])break;L.push(t);}return L;});}
 // Disques à mettre pour un poids donné
-function platesTxt(w,x){if(!x)return'';x=rootOf(x);
+function platesTxt(w,x){if(!x)return'';w=vrai(w,x);x=rootOf(x);
   const c=x.loadMode==='disques'?2:x.loadMode==='disque1'?1:0;if(!c||!(w>0)||!(D.disques||[]).length)return'';
   const v=r2(w-(x.bar||0));if(v===0)return'Barre seule';const l=combos(c).get(r2(v/c));
   if(!l)return'Pas possible avec tes disques';return l.map(fmt).join(' + ')+(c===2?' par côté':'');}
@@ -339,7 +342,7 @@ function level(h){
   return{L,g:clamp(g,0,.025)};
 }
 // Nombre de petits poids bonus à ajouter pour cette charge : à qualité égale on évite d'en empiler
-function extras(w,x){x=rootOf(x);const S=x.stack||[],a=x.addons||[];if(!S.length||!a.length||x.loadMode&&x.loadMode!=='own')return 0;
+function extras(w,x){w=vrai(w,x);x=rootOf(x);const S=x.stack||[],a=x.addons||[];if(!S.length||!a.length||x.loadMode&&x.loadMode!=='own')return 0;
   for(let n=0;n<=a.length;n++)if(S.some(q=>Math.abs(q+n*a[0]-w)<.01))return n;return 0;}
 // h = séries passées (la plus récente d'abord), base = poids de départ si jamais fait, top = niveau du top set (pour le back off)
 // Force visée aujourd'hui. top = niveau du top set : un back off fini trop facilement par rapport à lui est revu à la hausse
@@ -358,10 +361,10 @@ function next(h,[min,max],x,base,top){
   if(p.feel==='lourd'||r<min&&pred<min-1){
     if(!dn.length)return{w,r:clamp(r,1,min),why:'bas'};
     const c=pick(dn)??dn.find(v=>at(v)>=min)??dn[dn.length-1];return{w:c,r:reps(c),why:'bas'};}
-  // fourchette dépassée ou trop léger : on monte, de plusieurs crans s'il le faut (12 % maximum d'un coup)
+  // fourchette dépassée ou trop léger : on monte, de plusieurs crans s'il le faut. Maximum d'un coup : 5 %, 7 % si le haut est dépassé de 2 ou 3 reps, 9 % au-delà
   if(p.feel==='leger'||r>=max||pred>=max+1.5){
     if(!up.length){if(p.feel==='leger'||r>=max)return{w,r:Math.max(plus,p.feel==='leger'?r+1:r),stuck:1,why:'max'};}
-    else{const c=pick(up.filter(v=>v<=w*1.12));if(c!=null)return{w:c,r:reps(c),why:'haut'};
+    else{const o=r-max,cap=up.filter(v=>v<=w*(o>=4?1.09:o>=2||p.feel==='leger'?1.07:1.05)+1e-9),c=pick(cap)??(cap.length&&at(cap[cap.length-1])>max?cap[cap.length-1]:null);if(c!=null)return{w:c,r:reps(c),why:'haut'};
       const n=up[0],a=at(n);if(p.feel==='leger'||a>=min-1||r>=max+8)return{w:n,r:clamp(Math.floor(a+.2),a>=min-1?min:Math.max(1,min-2),max),why:'haut'};
       if(r>=max)return{w,r:plus,why:'saut'};}} // la charge suivante est trop loin : on gagne des reps d'abord
   // bloqué depuis 5 séances au même poids : on allège un peu pour repartir
@@ -374,7 +377,7 @@ function nextBonus(h,target,x){
   const p=h[0],w=p.weight,V=loadsOf(x);if(w==null||w===0||p.reps==null||!V.length)return{w,r:target};
   const G=level(h).L,ok=v=>RF(G/v)>=target,up=V.filter(v=>v>w+1e-9),dn=V.filter(v=>v<w-1e-9).reverse();
   if(p.feel==='lourd'||p.reps<target&&h[1]&&h[1].weight===w&&h[1].reps<target)return{w:dn.find(ok)??dn[0]??w,r:target};
-  if(p.feel==='leger'||p.reps>=target){if(!up.length)return{w,r:target,stuck:1};return{w:up.filter(v=>v<=w*1.12&&ok(v)).pop()??up[0],r:target};}
+  if(p.feel==='leger'||p.reps>=target){if(!up.length)return{w,r:target,stuck:1};return{w:up.filter(v=>v<=w*1.07&&ok(v)).pop()??up[0],r:target};}
   return{w,r:target};
 }
 const POURQUOI={neuf:'Jamais fait : on part de ton poids de départ.',garde:'Même poids, tu es dans ta fourchette.',haut:'Tu dépasses ta fourchette : le poids monte.',bas:'C\'était trop dur : le poids baisse.',
@@ -474,7 +477,7 @@ function openToday(launch){
 // Version 3 (22/12/2026) : haltères et disques séparés, reps proposées séparées des reps tapées. Sans effet si déjà fait.
 let asked2h=0;
 let tab='seance',sel=null,selDay=null,cal=null,editing=null,pan=null,doneDay=null;
-const FLAGS=['noDefaults','baseDone','friday1','week1','abs1','week2','fix2','v3','v5','v52','v6'];
+const FLAGS=['noDefaults','baseDone','friday1','week1','abs1','week2','fix2','v3','v5','v52','v6','v8'];
 function mig3(){
   const disc=()=>combos(2);
   Object.entries(D.exercises).forEach(([id,x])=>{if(x.loadMode!=='libre')return;
@@ -485,6 +488,7 @@ function mig3(){
 if(!D.v3){mig3();
   [...D.sessions,...(D.draft?[D.draft]:[])].forEach(S=>S.exos.forEach(e=>e.sets.forEach(s=>{if(!s.done&&!s.rt)s.reps=null;delete s.rt;})));
   D.fixDraft=1;D.v3=true;save();}
+if(!D.v8){Object.values(D.exercises).forEach(x=>{if(['grosse presse','mollets'].includes(x.name.toLowerCase().trim()))x.rond=true;});D.fixDraft=1;D.v8=true;save();} // pas de virgule sur la grosse presse et les mollets (24/12/2026)
 if(!D.v6){D.fixDraft=1;D.v6=true;save();} // objectifs revus (24/12/2026)
 if(!D.v52){D.fixDraft=1;D.v52=true;save();} // charges des piles corrigées
 if(!D.v5){D.fixDraft=1;D.v5=true;save();} // nouveau calcul des objectifs (22/12/2026)
@@ -693,6 +697,7 @@ function pFiche(id){
   h+=`<h2 style="margin-top:${dj0?26:8}px">Matériel</h2><div class="tui">${tu('own','Pile')}${tu('disques','Disques 2 côtés')}${tu('disque1','Disques 1 côté')}${tu('halteres','Haltères')}${tu('link','Même machine')}</div>`;
   if(k!=='non'){h+=`<div class="lig"><span class="nm">${k==='link'?esc(D.exercises[x.loadsFrom].name):rangeTxt(x)}</span><button class="btn2" data-p="modif">${k==='link'?'Changer':'Modifier'}</button></div>`;
     if(k==='disques'||k==='disque1')h+=`<div class="lig"><span class="nm">Poids de la barre à vide</span><button class="btn2" data-p="barre">${fmt(x.bar||0)} kg</button></div>`;}
+  if(k!=='non')h+=`<button class="lig" style="width:100%" data-p="rond" aria-pressed="${!!x.rond}"><span class="nm">Poids sans virgule</span><span class="rond ${x.rond?'ok':''}">${x.rond?I.ok:''}</span></button>`;
   const pal=s=>{const q=palier(id,s,bdj);return q?`<br><span class="muted" style="font-weight:400">${fmt(q.w)} kg dès que tu fais ${q.r} reps.</span>`:'';};
   const dj=Object.keys(D.plan).filter(d=>D.plan[d].exos.includes(id)).map(Number),cd=D.draft?D.draft.day:new Date().getDay(),bdj=dj.includes(cd)?cd:dj[0]??cd,bd=buildExo(id,bdj);
   h+=`<h2>Prochain objectif</h2>${bd.sets.filter(s=>s.type!=='extra'&&s.weight!=null).map(s=>`<div class="lig"><span class="nm">${setName(s,x)}<br><span class="muted" style="font-weight:400">${POURQUOI[s.why]||''}</span>${pal(s)}</span><b>${fmt(s.weight)} kg × ${s.target}</b></div>`).join('')}`;
@@ -756,6 +761,7 @@ $('#pan').addEventListener('click',async e=>{
   if(a==='retour'){goBack();return;}
   if(pan.t==='exo'){const id=pan.id,x=D.exercises[id];let q;
     if(a==='mode')setMode(x,b.dataset.m);
+    else if(a==='rond'){x.rond=!x.rond;maj(id);}
     else if(a==='jserie')serieJour(id);
     else if(a==='jrempl')remplacer(id);
     else if(a==='jremet'){const w=lostTxt(id);if(w&&!await confirmBox('Remettre '+D.exercises[D.draft.rempl[id]].name+' ?'+w,'Remettre'))return;poseRempl(id,D.draft.rempl[id]);}
