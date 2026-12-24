@@ -77,6 +77,11 @@ main{padding:0 16px}
 .chk.on{background:#000}.chk.on svg{stroke:#fff}
 .val{flex:1;display:flex;align-items:baseline;gap:8px;font-size:18px;color:var(--gris);align-self:center}
 .val b{font-size:30px;color:#000;line-height:1}
+.ec{margin-left:2px;align-self:center;font-size:15px;font-weight:700;border-radius:8px;padding:2px 8px;background:var(--fond);color:var(--gris)}
+.ec.plus{background:#000;color:#fff}
+.suite{display:flex;align-items:center;gap:7px;margin-top:10px;color:var(--gris);font-size:16px}
+.suite b{color:#000}
+.suite svg{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
 .feel{display:flex;gap:8px;margin-top:10px}
 .pill{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;font-size:16px;padding:11px 4px;border:2px solid var(--trait);border-radius:12px;color:var(--gris)}
 .pill svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
@@ -400,9 +405,41 @@ function buildExo(id,day){
     const p=hist(id,s=>s.sid===sl.id,day);return mk('extra',p.length?nextBonus(p,sl.target,x):{w:sl.base??(iB>=0&&i>iB?back.w:top.w),r:sl.target},sl.id);
   })};
 }
+// ---- Pendant la séance
+// Le top set d'aujourd'hui donne ta forme du jour : le back off pas encore touché s'y adapte.
+// wp, tp = proposition de départ, pour y revenir si la série est décochée.
+function forme(e){
+  const d=D.draft,x=D.exercises[e.id];if(!d||!x)return;
+  const t=e.sets.find(s=>s.type==='top'),b=e.sets.find(s=>s.type==='back');if(!t||!b||b.done||b.wt||b.reps!=null)return;
+  if(b.wp===undefined){b.wp=b.weight;b.tp=b.target;}
+  let w=b.wp,r=b.tp,adj='';const [mn,mx]=x.back,V=loadsOf(x);
+  if(t.done&&t.weight>0){
+    const f=force(t),ht=hist(e.id,s=>s.type==='top',d.day),hb=hist(e.id,s=>s.type==='back',d.day);
+    if(w==null){ // exo tout neuf : back off estimé à partir du top set
+      const G=f*.85,m=milieu(x.back),c=V.length?V.reduce((a,v)=>Math.abs(RF(G/v)-m)<Math.abs(RF(G/a)-m)?v:a):null;
+      if(c!=null){w=c;r=clamp(Math.floor(RF(G/c)+.2),mn,mx);adj='top';}}
+    else if(w>0&&ht[0]&&ht[0].weight>0&&hb[0]&&hb[0].weight>0){
+      const G=vise(hb,x.back,level(ht)),vu=t.target?force({weight:t.weight,reps:t.target}):vise(ht,x.top),k=1+.6*(clamp(f/vu,.88,1.12)-1),dr=Math.round(RF(G*k/w)-RF(G/w));
+      if(dr){const n=r+dr;
+        if(n<Math.min(mn,r)){const lo=V.filter(v=>v<w-1e-9).pop();if(lo!=null){w=lo;r=clamp(Math.floor(RF(G*k/lo)+.2),mn,mx);}else r=Math.max(1,n);}
+        else r=Math.min(n,Math.max(mx,r));
+        if(w!==b.wp||r!==b.tp)adj=k>1?'plus':'moins';}}}
+  b.weight=b.w0=w;b.target=b.t0=r;b.adj=adj;
+}
+const FORME={plus:'Ajusté : tu es en forme aujourd\'hui',moins:'Ajusté : ton top set était dur',top:'Estimé d\'après ton top set'};
+// Ce que l'app proposera la prochaine fois si la séance s'arrêtait là : même calcul que d'habitude, avec la séance en cours comptée en plus
+function simule(id,sets,day,date){
+  D.sessions.push({id:'simu',date,day,exos:[{id,sets}]});try{return buildExo(id,day).sets;}finally{D.sessions.pop();}}
+function prochaine(e,s){if(!D.draft||s.type==='jour'||!s.done||!(s.weight>=0)||!D.exercises[e.id])return null;
+  return simule(e.id,e.sets.filter(z=>z.done),D.draft.day,D.draft.date).find(z=>z.sid===s.sid)||null;}
+// Combien de reps faire au poids proposé pour passer à la charge suivante
+function palier(id,s,day){
+  if(!(s.weight>0)||s.type!=='top'&&s.type!=='back'||!loadsOf(D.exercises[id]).some(v=>v>s.weight))return null;
+  for(let r=1;r<=40;r++){const n=simule(id,[{type:s.type,sid:s.type,weight:s.weight,reps:r,done:true,feel:''}],day,today()).find(z=>z.type===s.type);if(n.weight>s.weight)return{r,w:n.weight};}
+  return null;}
 function newDraft(day){openX=undefined;D.draft={date:today(),day,at:Date.now(),touched:0,exos:D.plan[day].exos.filter(id=>D.exercises[id]&&!D.exercises[id].deleted).map(i=>buildExo(i,day))};save();}
 // Après un changement de charges : les séries pas encore cochées reprennent les nouvelles propositions
-function rebuildUndone(){const d=D.draft;if(!d)return;d.exos.forEach((e,i)=>{if(!D.exercises[e.id])return;const n=buildExo(e.id);d.exos[i].sets=e.sets.map((s,j)=>s.done||s.wt||s.reps!=null||!n.sets[j]||n.sets[j].sid!==s.sid?s:n.sets[j]);});}
+function rebuildUndone(){const d=D.draft;if(!d)return;d.exos.forEach((e,i)=>{if(!D.exercises[e.id])return;const n=buildExo(e.id);d.exos[i].sets=e.sets.map((s,j)=>s.done||s.wt||s.reps!=null||!n.sets[j]||n.sets[j].sid!==s.sid?s:n.sets[j]);forme(d.exos[i]);});}
 function refreshExo(id){
   const d=D.draft;if(!d)return;
   const order=D.plan[d.day].exos,R=d.rempl||{}; // rempl : exo du jour -> exo du programme qu'il remplace, seulement aujourd'hui
@@ -522,14 +559,17 @@ const rond=e=>{const n=e.sets.filter(s=>s.done).length;return n&&n===e.sets.leng
 // Série bonus placée AVANT le top set (tentative lourde), réussie dans sa fourchette, au moins aussi lourde, et top set pas encore fait : elle peut le remplacer
 function canTop(s,ei,x){if(editing||!D.draft||!x||s.type!=='extra'||!s.done||s.reps<x.top[0])return false;
   const L=D.draft.exos[ei].sets,t=L.find(z=>z.type==='top');return!!t&&L.indexOf(s)<L.indexOf(t)&&!t.done&&(t.weight==null||s.weight>=t.weight);}
+const ecart=s=>{const d=editing||s.target==null?0:s.reps-s.target;return d?`<span class="ec ${d>0?'plus':''}" aria-label="${d>0?d+' de plus':-d+' de moins'} que l'objectif">${d>0?'+':'−'}${Math.abs(d)}</span>`:'';};
+function suite(s,ei){if(editing)return'';const n=prochaine(D.draft.exos[ei],s);if(!n||n.weight==null)return'';
+  return`<div class="suite">${n.weight>s.weight?I.haut:n.weight<s.weight?I.bas:I.plat}<span>Prochaine fois : <b>${fmt(n.weight)} kg × ${n.target}</b></span></div>`;}
 function setRow(s,si,ei,x){
   const at=`data-e="${ei}" data-s="${si}"`,L=x&&loadsSet(x),b=(f,d,t)=>`<button ${at} data-act="step" data-k="${f}" data-d="${d}" aria-label="${t}">${d>0?'+':'−'}</button>`;
   return`<div class="set" data-e="${ei}" data-i="${si}"><div class="sl"><span>${setName(s,x)}</span></div><div class="sr">
-    ${s.done?`<div class="val"><b>${fmt(s.weight)}</b> kg <span>×</span> <b>${s.reps}</b> reps</div>`:
+    ${s.done?`<div class="val"><b>${fmt(s.weight)}</b> kg <span>×</span> <b>${s.reps}</b> reps${ecart(s)}</div>`:
     `<div class="stp w ${L?'':'seul'}">${L?b('weight',-1,'Poids en dessous'):''}<label><input inputmode="decimal" aria-label="Poids en kg" ${at} data-f="weight" class="${s.wt||editing&&editing.o?'':'prop'}" value="${fmt(s.weight)}"><small>kg</small></label>${L?b('weight',1,'Poids au-dessus'):''}</div>
     <div class="stp">${b('reps',-1,'Une rep de moins')}<label><input inputmode="numeric" aria-label="Reps" ${at} data-f="reps" value="${s.reps??''}" placeholder="${s.target??''}"><small>reps</small></label>${b('reps',1,'Une rep de plus')}</div>`}
     <button class="chk ${s.done?'on':''}" ${at} data-act="done" aria-label="${s.done?'Corriger la série':'Série faite'}">${I.ok}</button></div>
-    ${s.done?`<div class="feel"><button class="pill ${s.feel==='lourd'?'on':''}" ${at} data-act="lourd">${I.bas}Trop lourd</button><button class="pill ${s.feel==='leger'?'on':''}" ${at} data-act="leger">${I.haut}Trop léger</button></div>${canTop(s,ei,x)?`<button class="btn2" style="width:100%;margin-top:10px;padding:12px" ${at} data-act="entop">En faire mon top set</button>`:''}`:`<div class="des">${esc(platesTxt(s.weight,x))}</div>${s.stuck&&x&&!editing?`<button class="regl" style="margin:10px 0 0" data-act="fiche" data-id="${x.id}">${PIC.non}Poids max de ta liste : ajoute plus lourd</button>`:''}`}</div>`;}
+    ${s.done?`<div class="feel"><button class="pill ${s.feel==='lourd'?'on':''}" ${at} data-act="lourd">${I.bas}Trop lourd</button><button class="pill ${s.feel==='leger'?'on':''}" ${at} data-act="leger">${I.haut}Trop léger</button></div>${canTop(s,ei,x)?`<button class="btn2" style="width:100%;margin-top:10px;padding:12px" ${at} data-act="entop">En faire mon top set</button>`:''}${suite(s,ei)}`:`<div class="des">${esc(platesTxt(s.weight,x))}</div>${s.adj&&!s.wt&&!editing?`<div class="des">${FORME[s.adj]}</div>`:''}${s.stuck&&x&&!editing?`<button class="regl" style="margin:10px 0 0" data-act="fiche" data-id="${x.id}">${PIC.non}Poids max de ta liste : ajoute plus lourd</button>`:''}`}</div>`;}
 // Liste des exos : un seul ouvert à la fois, les autres tiennent sur une ligne
 function exList(T){
   const o=openId(T);
@@ -653,8 +693,9 @@ function pFiche(id){
   h+=`<h2 style="margin-top:${dj0?26:8}px">Matériel</h2><div class="tui">${tu('own','Pile')}${tu('disques','Disques 2 côtés')}${tu('disque1','Disques 1 côté')}${tu('halteres','Haltères')}${tu('link','Même machine')}</div>`;
   if(k!=='non'){h+=`<div class="lig"><span class="nm">${k==='link'?esc(D.exercises[x.loadsFrom].name):rangeTxt(x)}</span><button class="btn2" data-p="modif">${k==='link'?'Changer':'Modifier'}</button></div>`;
     if(k==='disques'||k==='disque1')h+=`<div class="lig"><span class="nm">Poids de la barre à vide</span><button class="btn2" data-p="barre">${fmt(x.bar||0)} kg</button></div>`;}
-  const dj=Object.keys(D.plan).filter(d=>D.plan[d].exos.includes(id)).map(Number),cd=D.draft?D.draft.day:new Date().getDay(),bd=buildExo(id,dj.includes(cd)?cd:dj[0]);
-  h+=`<h2>Prochain objectif</h2>${bd.sets.filter(s=>s.type!=='extra'&&s.weight!=null).map(s=>`<div class="lig"><span class="nm">${setName(s,x)}<br><span class="muted" style="font-weight:400">${POURQUOI[s.why]||''}</span></span><b>${fmt(s.weight)} kg × ${s.target}</b></div>`).join('')}`;
+  const pal=s=>{const q=palier(id,s,bdj);return q?`<br><span class="muted" style="font-weight:400">${fmt(q.w)} kg dès que tu fais ${q.r} reps.</span>`:'';};
+  const dj=Object.keys(D.plan).filter(d=>D.plan[d].exos.includes(id)).map(Number),cd=D.draft?D.draft.day:new Date().getDay(),bdj=dj.includes(cd)?cd:dj[0]??cd,bd=buildExo(id,bdj);
+  h+=`<h2>Prochain objectif</h2>${bd.sets.filter(s=>s.type!=='extra'&&s.weight!=null).map(s=>`<div class="lig"><span class="nm">${setName(s,x)}<br><span class="muted" style="font-weight:400">${POURQUOI[s.why]||''}</span>${pal(s)}</span><b>${fmt(s.weight)} kg × ${s.target}</b></div>`).join('')}`;
   h+=`<h2>Reps visées</h2>${[['top','Top set'],['back','Back off']].map(([t,n])=>`<div class="lig" style="gap:6px"><span class="nm">${n}</span>${mini(t+'0',x[t][0],n+' minimum')}<span class="a">à</span>${mini(t+'1',x[t][1],n+' maximum')}</div>`).join('')}
     <h2>Séries</h2>${x.slots.map((z,i)=>`<div class="lig"><span class="nm" style="padding-left:2px">${z.k==='extra'?`<button data-p="snom" data-i="${i}" style="font-weight:600;text-align:left">${esc(z.name||'Série bonus')}</button>`:z.k==='top'?'Top set':'Back off'}</span>${z.k==='extra'?mini('obj'+i,z.target,'Reps'):''}${z.k==='extra'&&i?`<button class="ic" data-p="smonte" data-i="${i}" aria-label="Monter la série">${I.haut}</button>`:''}${z.k==='extra'&&i<x.slots.length-1?`<button class="ic" data-p="sdesc" data-i="${i}" aria-label="Descendre la série">${I.bas}</button>`:''}${z.k==='extra'?`<button class="ic" data-p="ssup" data-i="${i}" aria-label="Supprimer la série">${I.x}</button>`:''}</div>`).join('')}
     <button class="addp" style="margin-top:12px" data-p="splus">+ Série bonus</button>
@@ -750,18 +791,19 @@ $('#pan').addEventListener('click',async e=>{
 const est=(w,r)=>Math.round(w*FR(r)*2)/2;
 function pts(id,type,sid,day){return D.sessions.flatMap(s=>{if(day!=null&&s.day!==day)return[];const e=s.exos.find(x=>x.id===id),t=e&&e.sets.find(x=>x.type===type&&(!sid||x.sid===sid)&&x.done);
   return t&&t.reps!=null&&t.weight!=null?[{date:s.date,v:est(t.weight,t.reps),w:t.weight,r:t.reps}]:[];}).map((q,i,a)=>a.every(z=>!z.w)?{...q,v:q.r,bw:1}:q);}
-function chart(p){
+function chart(p,but){
   if(!p.length)return'<p class="muted">Pas encore fait.</p>';
-  const W=340,H=190,L=34,R=18,T=20,B=24,vs=p.map(x=>x.v);
+  const W=340,H=190,L=34,R=but!=null?52:18,T=20,B=24,vs=p.map(x=>x.v).concat(but??[]);
   const st=[0.5,1,2,2.5,5,10,20,25,50,100].find(s=>(Math.max(...vs)-Math.min(...vs)+2)/s<=5)||200;
   const lo=Math.floor((Math.min(...vs)-st/2)/st)*st,hi=Math.ceil((Math.max(...vs)+st/2)/st)*st;
   const t0=Date.parse(p[0].date),span=Date.parse(p[p.length-1].date)-t0,X=i=>span<=0?(p.length===1?(L+W-R)/2:L+i*(W-L-R)/(p.length-1)):L+(Date.parse(p[i].date)-t0)*(W-L-R)/span,Y=v=>T+(hi-v)*(H-T-B)/(hi-lo);
   let g='';
-  for(let v=lo;v<=hi+1e-9;v+=st)g+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="#eee"/><text x="${L-6}" y="${Y(v)+3}" font-size="12" text-anchor="end" fill="#6e6e6e">${fmt(v)}</text>`;
+  for(let v=lo;v<=hi+1e-9;v+=st)g+=`<line x1="${L}" x2="${W-18}" y1="${Y(v)}" y2="${Y(v)}" stroke="#eee"/><text x="${L-6}" y="${Y(v)+3}" font-size="12" text-anchor="end" fill="#6e6e6e">${fmt(v)}</text>`;
   let lx=-99;const xe=X(p.length-1);
   p.forEach((q,i)=>{const x=X(i);if((x-lx>=38&&xe-x>=38)||i===p.length-1){lx=x;const[,m,d]=q.date.split('-');g+=`<text x="${X(i)}" y="${H-6}" font-size="12" text-anchor="middle" fill="#6e6e6e">${d}/${m}</text>`;}});
   g+=`<polyline fill="none" stroke="#000" stroke-width="2.6" stroke-linejoin="round" points="${p.map((q,i)=>X(i)+','+Y(q.v)).join(' ')}"/>`;
-  const big=p.length>8,vmax=Math.max(...vs);p.forEach((q,i)=>{const[y,m,dd]=q.date.split('-'),t=q.bw?`${dd}/${m} : ${q.r} reps`:`${dd}/${m} : ${fmt(q.v)} kg (${fmt(q.w)} kg x ${q.r})`;
+  if(but!=null){const k=p.length-1,x=W-22;g+=`<line x1="${X(k)}" y1="${Y(p[k].v)}" x2="${x}" y2="${Y(but)}" stroke="#9a9a9a" stroke-width="2" stroke-dasharray="4 4"/><circle cx="${x}" cy="${Y(but)}" r="5.5" fill="#fff" stroke="#000" stroke-width="2.4"/>`;}
+  p.forEach((q,i)=>{const[y,m,dd]=q.date.split('-'),t=q.bw?`${dd}/${m} : ${q.r} reps`:`${dd}/${m} : ${fmt(q.v)} kg (${fmt(q.w)} kg x ${q.r})`;
     g+=`<circle cx="${X(i)}" cy="${Y(q.v)}" r="${i===p.length-1?6:4}" fill="#000"/><circle class="pt" data-t="${esc(t)}" cx="${X(i)}" cy="${Y(q.v)}" r="14" fill="transparent"/>`;});
   return`<svg viewBox="0 0 ${W} ${H}">${g}</svg>`;
 }
@@ -787,11 +829,12 @@ function vSuivi(){
   let h='<header><h1>Graphiques</h1></header><main>';
   if(!ids.length)return h+'<div class="empty muted">Ajoute des exos dans Séance.</div></main>';
   if(!ids.includes(sel))sel=D.plan[curDay()].exos.find(i=>ids.includes(i))||ids[0];
-  const b=(n,p)=>`<div class="gt"><h2>${n}</h2>${trend(p)}</div><div class="chart">${chart(p)}</div>`;
+  const G=buildExo(sel,selDay??joursDe(sel)[0]??curDay()).sets,but=(k,p)=>{const s=G.find(z=>z.sid===k);return s&&p.length&&!p[0].bw&&s.weight>0&&s.target?est(s.weight,s.target):null;};
+  const b=(n,p,k)=>`<div class="gt"><h2>${n}</h2>${trend(p)}</div><div class="chart">${chart(p,but(k,p))}</div>`;
   h+=`<button class="pick" data-act="pick">${esc(D.exercises[sel].name)}${I.choix}</button>`;
   // fait plusieurs jours : une courbe par jour, sinon la fatigue de la séance fausse la tendance
   const J=joursDe(sel),c=curDay();if(J.length>1){if(!J.includes(selDay))selDay=J.includes(c)?c:J[0];h+=`<div class="seg">${J.map(j=>`<button class="${j===selDay?'on':''}" data-act="gday" data-j="${j}" aria-pressed="${j===selDay}">${JOURS[j]}</button>`).join('')}</div>`;}else selDay=null;
-  return h+b('Top set',pts(sel,'top',null,selDay))+b('Back off',pts(sel,'back',null,selDay))+D.exercises[sel].slots.filter(z=>z.k==='extra').map(z=>b(esc(z.name||'Série bonus'),pts(sel,'extra',z.id,selDay))).join('')+'<p class="muted" style="margin:14px 0">En kg : la charge maximum que tu pourrais lever une fois, estimée. Touche un point pour voir la série.</p></main>';
+  return h+b('Top set',pts(sel,'top',null,selDay),'top')+b('Back off',pts(sel,'back',null,selDay),'back')+D.exercises[sel].slots.filter(z=>z.k==='extra').map(z=>b(esc(z.name||'Série bonus'),pts(sel,'extra',z.id,selDay),z.id)).join('')+'<p class="muted" style="margin:14px 0">En kg : la charge maximum que tu pourrais lever une fois, estimée. Touche un point pour voir la série. Le rond vide est ton prochain objectif.</p></main>';
 }
 // --- Calendrier
 function grid(y,m,done,yr){
@@ -846,11 +889,11 @@ document.addEventListener('click',e=>{
   if(a==='entop'){const e=T.exos[b.dataset.e],x=D.exercises[e.id];if(!canTop(s,b.dataset.e,x))return;
     const av=JSON.stringify([x.slots,e.sets]),t=e.sets.find(z=>z.type==='top');openX=e.id;
     Object.assign(t,{weight:s.weight,reps:s.reps,feel:s.feel,done:true,wt:1,stuck:0});
-    e.sets=e.sets.filter(z=>z!==s);x.slots=x.slots.filter(z=>z.id!==s.sid);save();render();
+    e.sets=e.sets.filter(z=>z!==s);x.slots=x.slots.filter(z=>z.id!==s.sid);forme(e);save();render();
     toast('Top set : '+fmt(t.weight)+' kg × '+t.reps+'. Série bonus retirée.','Annuler',()=>{const q=D.draft&&D.draft.exos.find(z=>z.id===e.id);if(!q)return;[x.slots,q.sets]=JSON.parse(av);save();render();});return;}
   if(a==='done'){openX=openId(T);if(!s.done&&s.reps==null&&s.target!=null)s.reps=s.target;if(!s.done&&navigator.vibrate)navigator.vibrate(15);
-    if(!s.done&&bad(s)){toast(bad(s));return;}s.done=!s.done;if(!s.done)s.feel='';if(!editing)D.draft.touched=Date.now();save();render();}
-  else if(a==='lourd'||a==='leger'){s.feel=s.feel===a?'':a;save();render();}
+    if(!s.done&&bad(s)){toast(bad(s));return;}s.done=!s.done;if(!s.done)s.feel='';if(!editing){D.draft.touched=Date.now();if(s.type==='top')forme(T.exos[b.dataset.e]);}save();render();}
+  else if(a==='lourd'||a==='leger'){s.feel=s.feel===a?'':a;if(!editing&&s.type==='top')forme(T.exos[b.dataset.e]);save();render();}
   else if(a==='finish')finish();
   else if(a==='edit')openEdit(+b.dataset.idx);
   else if(a==='ecancel'){editing=null;render();}
