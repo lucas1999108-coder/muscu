@@ -304,7 +304,8 @@ function loadsOf(x){const L=loadsVrai(x);return x.rond?[...new Set(L.map(Math.fl
 // Poids réel derrière un poids affiché sans virgule
 const vrai=(w,x)=>x.rond?loadsVrai(x).find(v=>Math.floor(v)===w)??w:w;
 function loadsVrai(x){x=rootOf(x);const c=x.loadMode==='disques'?2:x.loadMode==='disque1'?1:0;
-  if(c)return[...combos(c).keys()].map(v=>r2(v*c+(x.bar||0))).filter(v=>v>0).sort((a,b)=>a-b);
+  // petits disques (moins de 2,5 kg) : un seul par côté, et aucun à partir de 100 kg
+  if(c)return[...combos(c)].map(([v,l])=>[r2(v*c+(x.bar||0)),l.filter(k=>k<2.5).length]).filter(([v,n])=>v>0&&n<=(v>=100?0:1)).map(q=>q[0]).sort((a,b)=>a-b);
   if(x.loadMode==='halteres')return[...new Set((D.haltères||[]).map(h=>h.kg))].sort((a,b)=>a-b);
   return x.stack&&x.stack.length?pileLoads(x):x.loads||[];}
 // Pile : les petits poids s'ajoutent sur une plaque seulement tant qu'on n'atteint pas la plaque suivante (47, 49,5, 52, 54,5, 57)
@@ -415,7 +416,7 @@ function buildExo(id,day){
   const x=D.exercises[id],b=x.base||{},ht=hist(id,s=>s.type==='top',day),hb=hist(id,s=>s.type==='back',day);
   const top=next(ht,x.top,x,b.top);let back=next(hb,x.back,x,b.back);
   // matériel changé : un poids devenu impossible est ramené dans la liste (un poids tapé à la main entre deux charges est gardé)
-  const V=loadsOf(x),cale=(o,h,k)=>{if(!V.length||!(o.w>0)||V.includes(o.w))return o;const M=V[V.length-1],c=x.rond?V.filter(v=>v<=o.w).pop()??V[0]:o.w>M*1.2?M:o.w<V[0]?V[0]:o.w;
+  const V=loadsOf(x),cale=(o,h,k)=>{if(!V.length||!(o.w>0)||V.includes(o.w))return o;const M=V[V.length-1],c=x.rond&&V.includes(Math.floor(o.w))?Math.floor(o.w):o.w>M*1.2?M:o.w<V[0]?V[0]:o.w;
     return c===o.w?o:{...o,w:c,stuck:0,r:x.rond&&o.w-c<1?o.r:h[0]&&h[0].reps?clamp(Math.floor(RF(force(h[0])/c)+.2),x[k][0],x[k][1]):o.r,why:x.rond&&o.w-c<1?o.why:'materiel'};};
   Object.assign(top,cale(top,ht,'top'));back=cale(back,hb,'back');
   // le back off ne rattrape pas le top set, sauf si Lucas fait déjà les deux au même poids
@@ -493,7 +494,7 @@ function openToday(launch){
 // Version 3 (22/12/2026) : haltères et disques séparés, reps proposées séparées des reps tapées. Sans effet si déjà fait.
 let asked2h=0;
 let tab='seance',sel=null,selDay=null,cal=null,editing=null,pan=null,doneDay=null;
-const FLAGS=['noDefaults','baseDone','friday1','week1','abs1','week2','fix2','v3','v5','v52','v6','v8','v9'];
+const FLAGS=['noDefaults','baseDone','friday1','week1','abs1','week2','fix2','v3','v5','v52','v6','v8','v9','v10'];
 function mig3(){
   const disc=()=>combos(2);
   Object.entries(D.exercises).forEach(([id,x])=>{if(x.loadMode!=='libre')return;
@@ -504,6 +505,7 @@ function mig3(){
 if(!D.v3){mig3();
   [...D.sessions,...(D.draft?[D.draft]:[])].forEach(S=>S.exos.forEach(e=>e.sets.forEach(s=>{if(!s.done&&!s.rt)s.reps=null;delete s.rt;})));
   D.fixDraft=1;D.v3=true;save();}
+if(!D.v10){D.fixDraft=1;D.v10=true;save();} // moins de petits disques (25/12/2026)
 if(!D.v9){D.fixDraft=1;D.v9=true;save();} // règles de progression simplifiées (25/12/2026)
 if(!D.v8){Object.values(D.exercises).forEach(x=>{if(['grosse presse','mollets'].includes(x.name.toLowerCase().trim()))x.rond=true;});D.fixDraft=1;D.v8=true;save();} // pas de virgule sur la grosse presse et les mollets (24/12/2026)
 if(!D.v6){D.fixDraft=1;D.v6=true;save();} // objectifs revus (24/12/2026)
