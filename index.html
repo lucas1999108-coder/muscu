@@ -292,20 +292,21 @@ function hist(id,ok){
 // own = pile de la machine, link = même machine qu'un autre exo, disques = disques des deux côtés, disque1 = disques d'un seul côté, halteres = un haltère
 const MAXKG=400;
 function rootOf(x){const vu=new Set();while(x.loadsFrom&&D.exercises[x.loadsFrom]&&!vu.has(x)){vu.add(x);x=D.exercises[x.loadsFrom];}return x;}
-let combK='',combV={};
+let combV={};
 // Sommes possibles avec les disques -> les disques à prendre (le moins possible)
-function combos(cotes){
-  const k=JSON.stringify(D.disques||[]);if(k!==combK){combK=k;combV={};}if(combV[cotes])return combV[cotes];
+function combos(cotes,x){
+  const L=x&&x.disques||D.disques||[],k=cotes+JSON.stringify(L);return combV[k]=combV[k]||melange(cotes,L);} // x.disques : disques propres à cet exo
+function melange(cotes,liste){
   const M=new Map([[0,[]]]),max=MAXKG/cotes;
-  [...(D.disques||[])].filter(p=>p.kg>0).sort((a,b)=>b.kg-a.kg).forEach(p=>{const lim=p.n==null?999:Math.floor(p.n/cotes);
+  [...liste].filter(p=>p.kg>0).sort((a,b)=>b.kg-a.kg).forEach(p=>{const lim=p.n==null?999:Math.floor(p.n/cotes);
     [...M].forEach(([v,l])=>{for(let c=1;c<=lim;c++){const t=r2(v+c*p.kg);if(t>max)break;const n=[...l,...Array(c).fill(p.kg)],o=M.get(t);if(!o||o.length>n.length)M.set(t,n);}});});
-  return combV[cotes]=M;}
+  return M;}
 function loadsOf(x){const L=loadsVrai(x);return x.rond?[...new Set(L.map(Math.floor))].filter(v=>v>0):L;}
 // Poids réel derrière un poids affiché sans virgule
 const vrai=(w,x)=>x.rond?loadsVrai(x).find(v=>Math.floor(v)===w)??w:w;
 function loadsVrai(x){x=rootOf(x);const c=x.loadMode==='disques'?2:x.loadMode==='disque1'?1:0;
   // petits disques (moins de 2,5 kg) : un seul par côté, et aucun à partir de 100 kg
-  if(c)return[...combos(c)].map(([v,l])=>[r2(v*c+(x.bar||0)),l.filter(k=>k<2.5).length]).filter(([v,n])=>v>0&&n<=(v>=100?0:1)).map(q=>q[0]).sort((a,b)=>a-b);
+  if(c)return[...combos(c,x)].map(([v,l])=>[r2(v*c+(x.bar||0)),l.filter(k=>k<2.5).length]).filter(([v,n])=>v>0&&n<=(v>=100?0:1)).map(q=>q[0]).sort((a,b)=>a-b);
   if(x.loadMode==='halteres')return[...new Set((D.haltères||[]).map(h=>h.kg))].sort((a,b)=>a-b);
   return x.stack&&x.stack.length?pileLoads(x):x.loads||[];}
 // Pile : les petits poids s'ajoutent sur une plaque seulement tant qu'on n'atteint pas la plaque suivante (47, 49,5, 52, 54,5, 57)
@@ -313,8 +314,8 @@ function pileLoads(x){const S=[...x.stack].sort((a,b)=>a-b),A=x.addons||[];
   return S.flatMap((v,i)=>{const L=[v];let t=v;for(const a of A){t=r2(t+a);if(i<S.length-1&&t>=S[i+1])break;L.push(t);}return L;});}
 // Disques à mettre pour un poids donné
 function platesTxt(w,x){if(!x)return'';w=vrai(w,x);x=rootOf(x);
-  const c=x.loadMode==='disques'?2:x.loadMode==='disque1'?1:0;if(!c||!(w>0)||!(D.disques||[]).length)return'';
-  const v=r2(w-(x.bar||0));if(v===0)return'Barre seule';const l=combos(c).get(r2(v/c));
+  const c=x.loadMode==='disques'?2:x.loadMode==='disque1'?1:0;if(!c||!(w>0)||!(x.disques||D.disques||[]).length)return'';
+  const v=r2(w-(x.bar||0));if(v===0)return'Barre seule';const l=combos(c,x).get(r2(v/c));
   if(!l)return'Pas possible avec tes disques';return l.map(fmt).join(' + ')+(c===2?' par côté':'');}
 const loadsSet=x=>loadsOf(x).length>0;
 const upW=(w,x)=>loadsOf(x).find(v=>v>w+1e-9)??w;
@@ -359,6 +360,9 @@ function tenu(h,w,min,V){const vu=new Set();let b=null;h.slice(1,9).forEach(s=>{
 function echec(h,w,min,max){for(let i=1;i<8&&i<h.length;i++){const s=h[i];if(s.weight>w&&(s.feel==='lourd'||s.reps<min)){
     if(h.slice(0,i).some(z=>z.weight>=s.weight&&z.reps>=min&&z.feel!=='lourd'))return null;
     const av=h.slice(i+1,i+9).find(z=>z.weight===w);return{w:s.weight,need:av?av.reps+(s.weight>w*1.1?3:1):max+1};}}return null;}
+// Vitesse : gain de force moyen par séance sur les 3 dernières. 7, 8, 9 reps = environ 2,7 % ; 7 puis 9 = environ 5 %
+function vitesse(h){const L=h.slice(0,3).filter(s=>s.weight>0&&s.reps>0);if(L.length<2)return 0;
+  return(force(L[0])/force(L[L.length-1]))**(1/(L.length-1))-1;}
 const jours=d=>d?(Date.parse(today())-Date.parse(d))/864e5:0;
 function next(h,[min,max],x,base){
   const p=h[0],q=h[1];if(!p)return{w:base??null,r:milieu([min,max]),why:'neuf'};
@@ -379,10 +383,11 @@ function next(h,[min,max],x,base){
     if(!up.length)return{w,r:Math.max(plus,leger?r+1:r),stuck:1,why:'max'};
     // déjà monté trop tôt : il faut faire mieux que la dernière fois avant d'y retourner
     const f=echec(h,w,min,max),lim=f&&!leger&&r<f.need?f.w:1/0;
-    const o=r-max,cap=w*(o>=4?1.15:o>=2||leger?1.1:1.06)+1e-9;
-    let c=null,bs=99;up.filter(v=>v<=cap&&v<lim&&at(v)>=min+.6).forEach(v=>{const z=Math.abs(Math.min(at(v),max+3)-min-1)+.35*extras(v,x);if(z<bs){bs=z;c=v;}});
+    // taille de la hausse = vitesse de progression (gain par séance sur les 3 dernières), au moins ce qu'il faut pour revenir dans la fourchette
+    const vit=vitesse(h),pct=clamp(Math.max(FR(r)/FR(Math.max(1,max-1))-1,vit,leger?.05:0),.025,.1),but=w*(1+pct);
+    let c=null;up.filter(v=>v<=Math.max(but*1.02,w*1.06)&&v<lim&&at(v)>=min+(vit>=.04?0:.6)).forEach(v=>{if(c==null||Math.abs(v-but)<Math.abs(c-but)-1e-9)c=v;});
     if(c==null&&up[0]<lim&&(leger||at(up[0])>=min-.5||r>=max+5&&at(up[0])>=min-2))c=up[0];
-    if(c!=null)return{w:c,r:reps(c),why:'haut'};
+    if(c!=null)return{w:c,r:reps(c),why:vit>=.04&&c>up[0]?'vite':'haut'};
     return{w,r:Math.max(plus,r),why:'saut'};}
   return{w,r:clamp(plus,min,max),why:r<min?'encore':'garde'};
 }
@@ -396,7 +401,7 @@ function nextBonus(h,target,x){
     return{w:A.filter(v=>v<=w*1.07&&ok(v)).pop()??(A.length&&(p.feel==='leger'||RF(G/A[0])>=target-1)?A[0]:w),r:target};}
   return{w,r:target};
 }
-const POURQUOI={neuf:'Jamais fait : on part de ton poids de départ.',garde:'Même poids, tu es dans ta fourchette.',haut:'Tu dépasses ta fourchette : le poids monte.',bas:'C\'était trop dur : le poids baisse.',
+const POURQUOI={neuf:'Jamais fait : on part de ton poids de départ.',garde:'Même poids, tu es dans ta fourchette.',haut:'Haut de ta fourchette atteint : le poids monte.',vite:'Tu progresses vite : le poids monte plus.',bas:'C\'était trop dur : le poids baisse.',
   saut:'La charge suivante est trop lourde pour l\'instant : gagne des reps d\'abord.',materiel:'Matériel changé : poids le plus proche possible.',pause:'Retour après une pause : on reprend doucement.',suit:'Le top set a baissé, le back off aussi.',encore:'Un peu court la dernière fois : on retente le même poids.',max:'Tu es au bout de ta liste de charges.',liste:'Choisis le matériel pour que le poids puisse monter.',top:'Même poids : il ne doit pas rattraper ton top set.'};
 // reps = ce que Lucas tape (vide au départ), target = l'objectif affiché en gris, wt = poids tapé par lui
 const mk=(type,s,sid)=>({type,sid:sid||type,weight:s.w,reps:null,target:s.r,w0:s.w,t0:s.r,done:false,feel:'',stuck:s.stuck?1:0,why:s.why||''});
@@ -494,7 +499,7 @@ function openToday(launch){
 // Version 3 (22/12/2026) : haltères et disques séparés, reps proposées séparées des reps tapées. Sans effet si déjà fait.
 let asked2h=0;
 let tab='seance',sel=null,selDay=null,cal=null,editing=null,pan=null,doneDay=null;
-const FLAGS=['noDefaults','baseDone','friday1','week1','abs1','week2','fix2','v3','v5','v52','v6','v8','v9','v10'];
+const FLAGS=['noDefaults','baseDone','friday1','week1','abs1','week2','fix2','v3','v5','v52','v6','v8','v9','v10','v11'];
 function mig3(){
   const disc=()=>combos(2);
   Object.entries(D.exercises).forEach(([id,x])=>{if(x.loadMode!=='libre')return;
@@ -505,6 +510,8 @@ function mig3(){
 if(!D.v3){mig3();
   [...D.sessions,...(D.draft?[D.draft]:[])].forEach(S=>S.exos.forEach(e=>e.sets.forEach(s=>{if(!s.done&&!s.rt)s.reps=null;delete s.rt;})));
   D.fixDraft=1;D.v3=true;save();}
+if(!D.v11){Object.values(D.exercises).forEach(x=>{if(x.name.toLowerCase().trim()==='machine abdos'){x.loadMode='disque1';x.loadsFrom=null;x.disques=[1.25,2.5,5,10,15,20,25].map(kg=>({kg,n:null}));}});
+  D.fixDraft=1;D.v11=true;save();} // abdos : disques d'un seul côté ; hausses selon la vitesse de progression (25/12/2026)
 if(!D.v10){D.fixDraft=1;D.v10=true;save();} // moins de petits disques (25/12/2026)
 if(!D.v9){D.fixDraft=1;D.v9=true;save();} // règles de progression simplifiées (25/12/2026)
 if(!D.v8){Object.values(D.exercises).forEach(x=>{if(['grosse presse','mollets'].includes(x.name.toLowerCase().trim()))x.rond=true;});D.fixDraft=1;D.v8=true;save();} // pas de virgule sur la grosse presse et les mollets (24/12/2026)
@@ -790,7 +797,8 @@ $('#pan').addEventListener('click',async e=>{
     else if(a==='jserie')serieJour(id);
     else if(a==='jrempl')remplacer(id);
     else if(a==='jremet'){const w=lostTxt(id);if(w&&!await confirmBox('Remettre '+D.exercises[D.draft.rempl[id]].name+' ?'+w,'Remettre'))return;poseRempl(id,D.draft.rempl[id]);}
-    else if(a==='modif'){const k=kind(x);if(k==='own'||k==='link')setMode(x,k);else if(await(k==='halteres'?editHalteres():editDisques()))maj(id);}
+    else if(a==='modif'){const k=kind(x);if(k==='own'||k==='link')setMode(x,k);else if(x.disques){const v=await listEditor('<b>Disques pour '+esc(x.name)+'</b> : un poids par ligne, et combien tu en as en tout. Laisse vide si c\'est illimité.\nCette liste sert seulement à cet exo.',x.disques,true,'+ Ajouter un disque');if(v){if(v.length)x.disques=v;else delete x.disques;maj(id);}}
+      else if(await(k==='halteres'?editHalteres():editDisques()))maj(id);}
     else if(a==='barre'){const n=num(await ask('Poids de la barre à vide, en kg.\nMets 0 si tu comptes seulement les disques.',fmt(x.bar||0)));if(n!=null&&n>=0&&n<=200){x.bar=n;maj(id);}}
     else if(a==='nom'){const n=await ask('Nom de l\'exo',x.name);if(n){const o=parNom(n);if(o&&o!==id&&!D.exercises[o].deleted)toast('Tu as déjà un exo « '+D.exercises[o].name+' ».');else{x.name=n;maj(id);}}}
     else if((q=a.match(/^(top|back)([01])$/))){const R=[...x[q[1]]];R[q[2]]+=dl;if(R[0]>=1&&R[1]<=50&&R[0]<R[1]){x[q[1]]=R;maj(id);}}
