@@ -395,14 +395,15 @@ function next(h,[min,max],x,base){
     return{w,r:Math.max(plus,r),why:'saut'};}
   return{w,r:clamp(plus,min,max),why:r<min?'encore':'garde'};
 }
-// Série bonus : son objectif de reps ne change jamais, seul le poids bouge
+// Série bonus : objectif réglé par Lucas ; tant que le poids ne monte pas, jamais moins de reps que déjà fait
 function nextBonus(h,target,x){
   const p=h[0],w=p.weight,V=loadsOf(x);if(w==null||w===0||p.reps==null||!V.length)return{w,r:target};
   const G=level(h).L,ok=v=>RF(G/v)>=target,up=V.filter(v=>v>w+1e-9),dn=V.filter(v=>v<w-1e-9).reverse();
   if(p.feel==='lourd'||p.reps<target&&h[1]&&h[1].weight===w&&h[1].reps<target){const t=tenu(h,w,target-1,V);return{w:t?t.weight:dn.find(ok)??dn[0]??w,r:target};}
-  if(p.feel==='leger'||p.reps>=target){if(!up.length)return{w,r:target,stuck:1};
+  const plus=h[1]&&h[1].weight===w&&h[1].reps>=p.reps?p.reps+1:p.reps; // même poids : jamais moins de reps que déjà fait
+  if(p.feel==='leger'||p.reps>=target){if(!up.length)return{w,r:Math.max(target,plus),stuck:1};
     const f=echec(h,w,target,target),lim=f&&p.feel!=='leger'&&p.reps<f.need?f.w:1/0,A=up.filter(v=>v<lim);
-    return{w:A.filter(v=>v<=w*1.07&&ok(v)).pop()??(A.length&&(p.feel==='leger'||RF(G/A[0])>=target-1)?A[0]:w),r:target};}
+    const c=A.filter(v=>v<=w*1.07&&ok(v)).pop()??(A.length&&(p.feel==='leger'||RF(G/A[0])>=target-1)?A[0]:w);return{w:c,r:c===w?Math.max(target,plus):target};}
   return{w,r:target};
 }
 const POURQUOI={neuf:'Jamais fait : on part de ton poids de départ.',garde:'Même poids, tu es dans ta fourchette.',haut:'Haut de ta fourchette atteint : le poids monte.',repris:'Tu as déjà tenu ce poids : tu y retournes.',vite:'Tu progresses vite : le poids monte plus.',bas:'C\'était trop dur : le poids baisse.',
