@@ -321,9 +321,9 @@ const loadsSet=x=>loadsOf(x).length>0;
 const upW=(w,x)=>loadsOf(x).find(v=>v>w+1e-9)??w;
 const dnW=(w,x)=>[...loadsOf(x)].reverse().find(v=>v<w-1e-9)??w;
 // ================= Calcul des objectifs =================
-// Chaque série passée devient une « force » : le poids levable une fois (Epley, freiné au-delà de 12 reps où la formule s'emballe).
+// Chaque série passée devient une « force » : le poids levable une fois (Epley ; colle aux mesures publiées jusqu'à une vingtaine de reps, Nuzzo 2023).
 // Elle sert à choisir la taille de la hausse et à estimer les reps si Lucas change le poids. Les règles sont dans next().
-const FR=r=>r<=12?1+r/30:1.4+(r-12)/60, RF=q=>q<=1.4?(q-1)*30:12+(q-1.4)*60;
+const FR=r=>1+r/30, RF=q=>(q-1)*30;
 const force=s=>s.weight*FR(Math.max(1,s.reps+(s.feel==='leger'?2:s.feel==='lourd'?-1:0)));
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const moy=C=>{let a=0,b=0;C.forEach((c,i)=>{const k=.5**i;a+=c*k;b+=k;});return a/b;};
@@ -357,9 +357,9 @@ const milieu=([a,b])=>Math.ceil((a+b)/2); // premier objectif d'un exo jamais fa
 function tenu(h,w,min,V){const vu=new Set();let b=null;h.slice(1,9).forEach(s=>{if(vu.has(s.weight))return;vu.add(s.weight);
   if(s.weight<w&&s.reps>min&&s.feel!=='lourd'&&V.includes(s.weight)&&(!b||s.weight>b.weight))b=s;});return b;}
 // Dernier échec à un poids plus lourd, sauf s'il a été réussi depuis. need = reps à faire au poids actuel avant d'y retourner
-function echec(h,w,min,max){for(let i=1;i<8&&i<h.length;i++){const s=h[i];if(s.weight>w&&(s.feel==='lourd'||s.reps<min)){
-    if(h.slice(0,i).some(z=>z.weight>=s.weight&&z.reps>=min&&z.feel!=='lourd'))return null;
-    const av=h.slice(i+1,i+9).find(z=>z.weight===w);return{w:s.weight,need:av?av.reps+(s.weight>w*1.1?3:1):max+1};}}return null;}
+function echec(h,w,min,max,seuil=()=>min){for(let i=1;i<8&&i<h.length;i++){const s=h[i];if(s.weight>w&&(s.feel==='lourd'||s.reps<seuil(s.weight))){
+    if(h.slice(0,i).some(z=>z.weight>=s.weight&&z.reps>=seuil(z.weight)&&z.feel!=='lourd'))return null;
+    const av=h.slice(i+1,i+9).find(z=>z.weight===w);return{w:s.weight,need:av?av.reps+(s.weight>w*1.1?3:1):max+1,mini:av?av.reps+1:0};}}return null;}
 // Vitesse : gain de force moyen par séance sur les 3 dernières. 7, 8, 9 reps = environ 2,7 % ; 7 puis 9 = environ 5 %
 function vitesse(h){const L=h.slice(0,3).filter(s=>s.weight>0&&s.reps>0);if(L.length<2)return 0;
   return(force(L[0])/force(L[L.length-1]))**(1/(L.length-1))-1;}
@@ -367,33 +367,36 @@ const jours=d=>d?(Date.parse(today())-Date.parse(d))/864e5:0;
 function next(h,[min,max],x,base){
   const p=h[0],q=h[1];if(!p)return{w:base??null,r:milieu([min,max]),why:'neuf'};
   const w=p.weight,r=p.reps;if(w==null||r==null)return{w,r:min,why:'neuf'};
-  const rate=s=>s.feel==='lourd'||s.reps<min;
   const plus=q&&q.weight===w&&q.reps>=r?r+1:r; // un score confirmé deux fois : une rep de plus
   if(w===0)return{w:0,r:p.feel==='lourd'?r:plus,why:'garde'};
   const V=loadsOf(x);if(!V.length)return{w,r:Math.max(plus,min),why:'liste'};
+  // Gros écart entre deux charges (plus de 10 %) : on tolère 2 reps sous la fourchette à la charge du dessus,
+  // sinon il faudrait 18-20 reps avant de pouvoir y passer, et on redescendrait aussitôt
+  const seuil=v=>{const u=V.filter(z=>z<v-1e-9).pop();return u&&v/u>1.1?Math.max(1,min-2):min;},m0=seuil(w);
+  const rate=s=>s.feel==='lourd'||s.reps<seuil(s.weight);
   const up=V.filter(v=>v>w+1e-9),dn=V.filter(v=>v<w-1e-9).reverse(),leger=p.feel==='leger';
   const G=force(p),at=v=>RF(G/v),reps=v=>clamp(Math.floor(at(v)+.2),min,max);
   // retour après une longue pause : pas de hausse, et un peu moins lourd au-delà de 5 semaines
   const j=jours(p.date);
   if(j>21){const vis=w*(1-Math.min(.15,.015*(j/7-3))),c=j>35||p.feel==='lourd'||r<min?dn.find(v=>v<=vis+1e-9)??dn[0]??w:w;return{w:c,r:c===w?clamp(r,min,max):clamp(Math.floor(at(c)*.9),min,max),why:'pause'};}
-  if(p.feel==='lourd'||r<=min-3&&!leger||r<min&&!leger&&q&&q.weight===w&&q.reps<min&&q.reps>=r){
+  if(p.feel==='lourd'||r<=m0-3&&!leger||r<m0&&!leger&&q&&q.weight===w&&(q.reps<m0||h[2]&&h[2].weight===w&&(r+q.reps+h[2].reps)/3<m0-.5)){
     if(!dn.length)return{w,r:clamp(r,1,min),why:'bas'};
     const t=tenu(h,w,min,V);if(t)return{w:t.weight,r:Math.max(min,t.reps),why:'bas'};
-    const c=dn.find(v=>at(v)>=min+1)??dn[dn.length-1];return{w:c,r:reps(c),why:'bas'};}
+    let c=dn.find(v=>at(v)>=min+1)??dn[dn.length-1];if(c<w*.8&&dn[0]>c&&at(dn[0])>=min-2)c=dn[0];return{w:c,r:reps(c),why:'bas'};}
   if(leger||r>=max){
     if(!up.length)return{w,r:Math.max(plus,leger?r+1:r),stuck:1,why:'max'};
     // déjà monté trop tôt : il faut faire mieux que la dernière fois avant d'y retourner
-    const f=echec(h,w,min,max),lim=f&&!leger&&r<f.need?f.w:1/0;
+    const f=echec(h,w,min,max,seuil),conf=q&&q.weight===w&&q.reps>=max,lim=f&&(leger?r<f.mini:r<f.need||!conf&&at(f.w)<min+1)?f.w:1/0; // « trop léger » suffit, sauf si ce poids vient d'être raté avec autant de reps
     // un poids plus lourd déjà tenu récemment : on y retourne, même si la formule le croit trop loin
     const vu=new Set(),dj=h.slice(1,9).filter(s=>!vu.has(s.weight)&&vu.add(s.weight)).filter(s=>s.weight>w&&s.weight<lim&&s.weight<=w*1.5&&!rate(s)&&V.includes(s.weight)&&jours(s.date)<=42).sort((a,b)=>a.weight-b.weight)[0];
     if(dj&&!up.some(v=>v<dj.weight&&at(v)>=min))return{w:dj.weight,r:clamp(dj.reps,min,max),why:'repris'};
     // taille de la hausse = vitesse de progression (gain par séance sur les 3 dernières), au moins ce qu'il faut pour revenir dans la fourchette
     const vit=vitesse(h),pct=clamp(Math.max(FR(r)/FR(Math.max(1,max-1))-1,vit,leger?.05:0),.025,.05),but=w*(1+pct);
     let c=null;up.filter(v=>v<=Math.max(but*1.02,w*1.06)&&v<lim&&at(v)>=min+(vit>=.04?0:.6)).forEach(v=>{if(c==null||Math.abs(v-but)<Math.abs(c-but)-1e-9)c=v;});
-    if(c==null&&up[0]<lim&&(leger||at(up[0])>=min-.5||r>=max+5&&at(up[0])>=min-2))c=up[0];
-    if(c!=null)return{w:c,r:reps(c),why:vit>=.04&&c>up[0]?'vite':'haut'};
+    if(c==null&&up[0]<lim&&(leger||at(up[0])>=min-.5||r>=max+2&&at(up[0])>=seuil(up[0])||r>=max+7))c=up[0];
+    if(c!=null)return{w:c,r:clamp(Math.floor(at(c)+.2),seuil(c),max),why:vit>=.04&&c>up[0]?'vite':'haut'};
     return{w,r:Math.max(plus,r),why:'saut'};}
-  return{w,r:clamp(plus,min,max),why:r<min?'encore':'garde'};
+  return{w,r:clamp(r<min&&r>=m0?r+1:plus,min>m0?m0:min,max),why:r<m0?'encore':'garde'};
 }
 // Série bonus : objectif réglé par Lucas ; tant que le poids ne monte pas, jamais moins de reps que déjà fait
 function nextBonus(h,target,x){
@@ -415,7 +418,8 @@ function butPour(id,type,w,day){
   const x=D.exercises[id];if(!x||!(w>0))return null;
   const k=type==='top'?'top':'back',ht=hist(id,s=>s.type==='top',day),h=k==='top'?ht:hist(id,s=>s.type==='back',day),b=x.base&&x.base[k];
   const G=h[0]&&h[0].weight>0&&h[0].reps>0?vise(h,x[k],k==='back'?level(ht):null):b>0?b*FR(milieu(x[k])):null;
-  return G?clamp(Math.floor(RF(G/w)+.2),1,x[k][1]):null;}
+  const m=h.find(s=>s.weight===w&&s.reps>0);
+  return G?Math.max(clamp(Math.floor(RF(G/w)+.2),1,x[k][1]),m&&m.feel!=='lourd'&&jours(m.date)<=42?m.reps:0):null;}
 function majBut(s,id,avant){
   if(editing||s.target==null||s.type==='extra')return;
   if(s.w0===undefined){s.w0=avant;s.t0=s.target;}
@@ -431,9 +435,9 @@ function buildExo(id,day){
   Object.assign(top,cale(top,ht,'top'));back=cale(back,hb,'back');
   // le back off ne rattrape pas le top set, sauf si Lucas fait déjà les deux au même poids
   const lt=ht[0]?ht[0].weight:b.top,lb=hb[0]&&hb[0].weight;
-  if(lb!=null&&lt!=null&&top.w!=null&&lb<lt&&back.w>lb&&back.w>=top.w)back={w:lb,r:Math.max(x.back[0],hb[1]&&hb[1].weight===lb&&hb[1].reps>=hb[0].reps?hb[0].reps+1:hb[0].reps),why:'top'};
+  if(lb!=null&&lt!=null&&top.w!=null&&lb<lt&&back.w>lb&&(back.w>top.w||back.w===top.w&&hb[0].reps<x.back[1]+5))back={w:lb,r:Math.max(x.back[0],hb[1]&&hb[1].weight===lb&&hb[1].reps>=hb[0].reps?hb[0].reps+1:hb[0].reps),why:'top'};
   // le top set a baissé : le back off passe dessous aussi
-  if(top.w>0&&back.w>top.w&&!(lb>lt)){const c=V.filter(v=>v<=top.w+1e-9).pop();if(c!=null)back={w:c,r:hb[0]?clamp(Math.floor(RF(force(hb[0])/c)+.2),x.back[0],x.back[1]):back.r,why:'suit'};}
+  if(top.w>0&&back.w>top.w&&!(lb>lt&&(hb[0].w0==null||hb[0].w0!==hb[0].weight))){const c=V.filter(v=>v<=top.w+1e-9).pop();if(c!=null)back={w:c,r:hb[0]?clamp(Math.floor(RF(force(hb[0])/c)+.2),x.back[0],x.back[1]):back.r,why:'suit'};}
   const iB=x.slots.findIndex(z=>z.k==='back');
   return{id,sets:x.slots.map((sl,i)=>{
     if(sl.k==='top')return mk('top',top);
@@ -504,7 +508,7 @@ function openToday(launch){
 // Version 3 (22/12/2026) : haltères et disques séparés, reps proposées séparées des reps tapées. Sans effet si déjà fait.
 let asked2h=0;
 let tab='seance',sel=null,selDay=null,cal=null,editing=null,pan=null,doneDay=null;
-const FLAGS=['noDefaults','baseDone','friday1','week1','abs1','week2','fix2','v3','v5','v52','v6','v8','v9','v10','v11','v12'];
+const FLAGS=['noDefaults','baseDone','friday1','week1','abs1','week2','fix2','v3','v5','v52','v6','v8','v9','v10','v11','v12','v13'];
 function mig3(){
   const disc=()=>combos(2);
   Object.entries(D.exercises).forEach(([id,x])=>{if(x.loadMode!=='libre')return;
@@ -515,6 +519,12 @@ function mig3(){
 if(!D.v3){mig3();
   [...D.sessions,...(D.draft?[D.draft]:[])].forEach(S=>S.exos.forEach(e=>e.sets.forEach(s=>{if(!s.done&&!s.rt)s.reps=null;delete s.rt;})));
   D.fixDraft=1;D.v3=true;save();}
+if(!D.v13){ // nouvelle variante d'extension cuff à 15 kg : l'ancien historique est rangé à part, rien n'est effacé (28/12/2026)
+  const x=Object.values(D.exercises).find(e=>!e.deleted&&e.name.toLowerCase().trim()==='extension cuff');
+  if(x){const old=x.id+'-v1',S=D.sessions.filter(s=>s.date<'2026-12-28'&&s.exos.some(e=>e.id===x.id));
+    if(S.length){D.exercises[old]={...JSON.parse(JSON.stringify(x)),id:old,deleted:true};S.forEach(s=>s.exos.forEach(e=>{if(e.id===x.id)e.id=old;}));}
+    x.base={top:15,back:15};D.pending=true;}
+  D.fixDraft=1;D.v13=true;save();}
 if(!D.v12){Object.values(D.exercises).forEach(x=>{if(x.name.toLowerCase().trim()==='chest press'&&!x.disques&&/^disque/.test(x.loadMode||''))x.disques=[{kg:1.25,n:2},...[2.5,5,10,20].map(kg=>({kg,n:null}))];});
   D.fixDraft=1;D.v12=true;save();} // chest press : pas de 1 kg, deux disques de 1,25 (28/12/2026)
 if(!D.v11){Object.values(D.exercises).forEach(x=>{if(x.name.toLowerCase().trim()==='machine abdos'){x.loadMode='disque1';x.loadsFrom=null;x.disques=[1.25,2.5,5,10,15,20,25].map(kg=>({kg,n:null}));}});
