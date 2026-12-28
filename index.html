@@ -367,6 +367,7 @@ const jours=d=>d?(Date.parse(today())-Date.parse(d))/864e5:0;
 function next(h,[min,max],x,base){
   const p=h[0],q=h[1];if(!p)return{w:base??null,r:milieu([min,max]),why:'neuf'};
   const w=p.weight,r=p.reps;if(w==null||r==null)return{w,r:min,why:'neuf'};
+  const rate=s=>s.feel==='lourd'||s.reps<min;
   const plus=q&&q.weight===w&&q.reps>=r?r+1:r; // un score confirmé deux fois : une rep de plus
   if(w===0)return{w:0,r:p.feel==='lourd'?r:plus,why:'garde'};
   const V=loadsOf(x);if(!V.length)return{w,r:Math.max(plus,min),why:'liste'};
@@ -383,6 +384,9 @@ function next(h,[min,max],x,base){
     if(!up.length)return{w,r:Math.max(plus,leger?r+1:r),stuck:1,why:'max'};
     // déjà monté trop tôt : il faut faire mieux que la dernière fois avant d'y retourner
     const f=echec(h,w,min,max),lim=f&&!leger&&r<f.need?f.w:1/0;
+    // un poids plus lourd déjà tenu récemment : on y retourne, même si la formule le croit trop loin
+    const vu=new Set(),dj=h.slice(1,9).filter(s=>!vu.has(s.weight)&&vu.add(s.weight)).filter(s=>s.weight>w&&s.weight<lim&&s.weight<=w*1.5&&!rate(s)&&V.includes(s.weight)&&jours(s.date)<=42).sort((a,b)=>a.weight-b.weight)[0];
+    if(dj&&!up.some(v=>v<dj.weight&&at(v)>=min))return{w:dj.weight,r:clamp(dj.reps,min,max),why:'repris'};
     // taille de la hausse = vitesse de progression (gain par séance sur les 3 dernières), au moins ce qu'il faut pour revenir dans la fourchette
     const vit=vitesse(h),pct=clamp(Math.max(FR(r)/FR(Math.max(1,max-1))-1,vit,leger?.05:0),.025,.1),but=w*(1+pct);
     let c=null;up.filter(v=>v<=Math.max(but*1.02,w*1.06)&&v<lim&&at(v)>=min+(vit>=.04?0:.6)).forEach(v=>{if(c==null||Math.abs(v-but)<Math.abs(c-but)-1e-9)c=v;});
@@ -401,7 +405,7 @@ function nextBonus(h,target,x){
     return{w:A.filter(v=>v<=w*1.07&&ok(v)).pop()??(A.length&&(p.feel==='leger'||RF(G/A[0])>=target-1)?A[0]:w),r:target};}
   return{w,r:target};
 }
-const POURQUOI={neuf:'Jamais fait : on part de ton poids de départ.',garde:'Même poids, tu es dans ta fourchette.',haut:'Haut de ta fourchette atteint : le poids monte.',vite:'Tu progresses vite : le poids monte plus.',bas:'C\'était trop dur : le poids baisse.',
+const POURQUOI={neuf:'Jamais fait : on part de ton poids de départ.',garde:'Même poids, tu es dans ta fourchette.',haut:'Haut de ta fourchette atteint : le poids monte.',repris:'Tu as déjà tenu ce poids : tu y retournes.',vite:'Tu progresses vite : le poids monte plus.',bas:'C\'était trop dur : le poids baisse.',
   saut:'La charge suivante est trop lourde pour l\'instant : gagne des reps d\'abord.',materiel:'Matériel changé : poids le plus proche possible.',pause:'Retour après une pause : on reprend doucement.',suit:'Le top set a baissé, le back off aussi.',encore:'Un peu court la dernière fois : on retente le même poids.',max:'Tu es au bout de ta liste de charges.',liste:'Choisis le matériel pour que le poids puisse monter.',top:'Même poids : il ne doit pas rattraper ton top set.'};
 // reps = ce que Lucas tape (vide au départ), target = l'objectif affiché en gris, wt = poids tapé par lui
 const mk=(type,s,sid)=>({type,sid:sid||type,weight:s.w,reps:null,target:s.r,w0:s.w,t0:s.r,done:false,feel:'',stuck:s.stuck?1:0,why:s.why||''});
