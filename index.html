@@ -503,7 +503,7 @@ function openToday(launch){
 // Version 3 (22/12/2026) : haltères et disques séparés, reps proposées séparées des reps tapées. Sans effet si déjà fait.
 let asked2h=0;
 let tab='seance',sel=null,selDay=null,cal=null,editing=null,pan=null,doneDay=null;
-const FLAGS=['noDefaults','baseDone','friday1','week1','abs1','week2','fix2','v3','v5','v52','v6','v8','v9','v10','v11'];
+const FLAGS=['noDefaults','baseDone','friday1','week1','abs1','week2','fix2','v3','v5','v52','v6','v8','v9','v10','v11','v12'];
 function mig3(){
   const disc=()=>combos(2);
   Object.entries(D.exercises).forEach(([id,x])=>{if(x.loadMode!=='libre')return;
@@ -514,6 +514,8 @@ function mig3(){
 if(!D.v3){mig3();
   [...D.sessions,...(D.draft?[D.draft]:[])].forEach(S=>S.exos.forEach(e=>e.sets.forEach(s=>{if(!s.done&&!s.rt)s.reps=null;delete s.rt;})));
   D.fixDraft=1;D.v3=true;save();}
+if(!D.v12){Object.values(D.exercises).forEach(x=>{if(x.name.toLowerCase().trim()==='chest press'&&!x.disques&&/^disque/.test(x.loadMode||''))x.disques=[{kg:1.25,n:2},...[2.5,5,10,20].map(kg=>({kg,n:null}))];});
+  D.fixDraft=1;D.v12=true;save();} // chest press : pas de 1 kg, deux disques de 1,25 (28/12/2026)
 if(!D.v11){Object.values(D.exercises).forEach(x=>{if(x.name.toLowerCase().trim()==='machine abdos'){x.loadMode='disque1';x.loadsFrom=null;x.disques=[1.25,2.5,5,10,15,20,25].map(kg=>({kg,n:null}));}});
   D.fixDraft=1;D.v11=true;save();} // abdos : disques d'un seul côté ; hausses selon la vitesse de progression (25/12/2026)
 if(!D.v10){D.fixDraft=1;D.v10=true;save();} // moins de petits disques (25/12/2026)
