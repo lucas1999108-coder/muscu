@@ -229,6 +229,11 @@ input::placeholder{color:#8a8a8a}
 .vb{position:relative;margin:4px auto 0;background:#111;border-radius:16px;overflow:hidden;max-height:56vh;max-width:100%}
 .leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;color:var(--gris);margin:14px 0 2px}.leg span{display:flex;align-items:center;gap:6px}.leg i{width:12px;height:12px;border-radius:3px;background:#000;flex:none}.leg .g{background:#8a8a8a}.leg .o{background:none;border:2px dashed #000}
 .vb video{width:100%;height:100%;display:block;object-fit:fill}.vb canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.vb .tap{position:absolute;inset:0;width:100%;height:100%;display:grid;place-items:end start;padding:10px}.vb .tap::before{content:"";width:46px;height:46px;border-radius:50%;background:rgba(0,0,0,.6) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23fff'%3E%3Cpath d='M9 6.5v11l9-5.5z'/%3E%3C/svg%3E") center/28px no-repeat;opacity:0;transition:opacity .15s}.vb.pause .tap::before{opacity:1}
+.lec{display:flex;align-items:center;gap:12px;font-size:14px;color:var(--gris)}.lec input,.c2 input{-webkit-appearance:none;appearance:none;background:none;height:44px;margin:0;border:0;padding:0}.lec input{flex:1;min-width:0}.lec span{white-space:nowrap;font-variant-numeric:tabular-nums}
+.lec input::-webkit-slider-runnable-track{height:5px;border-radius:3px;background:var(--trait)}.lec input::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:#000;margin-top:-8.5px}
+.cpe{border:2px solid #000;border-radius:16px;padding:6px 14px 0;margin:14px 0}.cpe p{text-align:center;margin:2px 0 0}.c2{position:relative;height:52px}.c2 i{position:absolute;left:14px;right:14px;top:23px;height:6px;border-radius:3px;background:linear-gradient(90deg,var(--trait) var(--a),#000 var(--a),#000 var(--b),var(--trait) var(--b))}
+.c2 input{position:absolute;inset:4px 0 auto;width:100%;pointer-events:none}.c2 input::-webkit-slider-thumb{-webkit-appearance:none;pointer-events:auto;width:28px;height:40px;border-radius:9px;background:#000;border:3px solid #fff;box-shadow:0 0 0 2px #000}
 .vb p{position:absolute;inset:0;display:grid;place-items:center;color:#fff;text-align:center;padding:20px}
 .not{display:flex;align-items:center;gap:14px;margin:18px 0 12px}
 .not .an{width:92px;height:92px;flex:none}.not .an text{font:700 27px system-ui,Roboto,sans-serif}
@@ -456,7 +461,7 @@ const ANA=(()=>{
   // Mesures sur une grille de temps régulière. fn = mesure d'une image, ang = direction (sans saut à 180)
   function regle(F,mal){const n=F.length,T0=F[0].t,N=Math.max(2,Math.floor((F[n-1].t-T0)/PAS)+1),idx=[];let j=0;
     for(let i=0;i<N;i++){const t=T0+i*PAS;while(j<n-1&&F[j+1].t<=t)j++;idx.push(j);}
-    const grille=(fn,ang)=>{const a=F.map((f,i)=>f.p&&mal[i]!=='saut'?fn(f):null);
+    const rare=mal.filter(m=>m==='cache').length<n*.3,grille=(fn,ang)=>{const a=F.map((f,i)=>f.p&&mal[i]!=='saut'&&!(rare&&mal[i]==='cache')?fn(f):null);
       if(ang){let p=null;a.forEach((v,i)=>{if(v==null)return;if(p!=null)a[i]=p+ecartA(v,p);p=a[i];});}
       const b=bouche(a);if(!b)return null;
       return lisse(idx.map((k,i)=>{const t=T0+i*PAS,A=F[k],B=F[Math.min(n-1,k+1)],u=B.t>A.t?lim((t-A.t)/(B.t-A.t),0,1):0;return b[k]+(b[Math.min(n-1,k+1)]-b[k])*u;}));};
@@ -467,16 +472,24 @@ const ANA=(()=>{
     const P=R.seuil||Math.max(18,R.ampMin*.5),tr=tournants(s,P);let C=[];
     tr.forEach((q,k)=>{if(!q.h||!k)return;const a=tr[k-1].i,b=tr[k+1]?tr[k+1].i:null,m=s[q.i]-s[a],d=b==null?0:s[q.i]-s[b];C.push({a,h:q.i,b,amp:Math.max(m,d),m,d});});
     if(!C.some(r=>r.amp>=R.ampMin))return{L:[],demis:0};
-    let bouge=null;if(place){const G=place(C.filter(r=>r.amp>=R.ampMin)),g=Math.max(...G.map(r=>r.amp)),pres=r=>G.some(q=>Math.min(Math.abs(q.a-(r.b??r.h)),Math.abs(r.a-(q.b??q.h)))*PAS<3);
-      // une vraie rep faite ailleurs dans l'image, collée à la série : le téléphone ou le corps a bougé
-      const loin=C.filter(r=>r.amp>=R.ampMin&&r.amp>=g*.7&&!G.includes(r)&&pres(r))[0];if(loin)bouge=loin.a;const m=new Set(G);C=C.filter(r=>m.has(r)||r.amp<R.ampMin&&place([...G,r]).includes(r));}
+    let bouge=null,doute=false;if(place){const G=place(C.filter(r=>r.amp>=R.ampMin)),g=Math.max(...G.map(r=>r.amp)),U=C.filter(r=>r.amp>=R.ampMin&&r.amp>=g*.7||G.includes(r)),suit=new Set(G);
+      for(let k=-1;k<suit.size;){k=suit.size;U.forEach(r=>{if(!suit.has(r)&&[...suit].some(q=>Math.min(Math.abs(q.a-(r.b??r.h)),Math.abs(r.a-(q.b??q.h)))*PAS<3))suit.add(r);});} // de proche en proche
+      // Reps faites ailleurs dans l'image, collées à la série. Au milieu : le téléphone ou le corps a bougé. Avant ou après : c'est la mise en place
+      // du téléphone ou la sortie de la machine, donc on coupe, sauf si elles ressemblent aux reps de la série (là, on en perdrait de vraies).
+      let X=U.filter(r=>!G.includes(r)&&suit.has(r));
+      // Une seule « rep » à sa place, séparée de la série par un grand geste qui ne ressemble pas aux reps : c'est la montée ou la descente de la machine
+      let seule=false;if(G.length>4){const A0=med(G.map(r=>r.amp)),autre=r=>Math.abs(r.amp/A0-1)>.5,f=X.filter(r=>r.h>G[G.length-2].h&&r.h<G[G.length-1].h),d=X.filter(r=>r.h>G[0].h&&r.h<G[1].h);
+        if(f.length&&f.every(autre)){G.pop();seule=true;}if(d.length&&d.every(autre)){G.shift();seule=true;}}
+      const ga=G[0],gz=G[G.length-1],D=r=>(r.b??r.h)-r.a,mA=med(G.map(r=>r.amp)),mD=med(G.map(D)),mH=med(G.map(r=>s[r.h]));
+      const pareil=r=>Math.abs(r.amp/mA-1)<.22&&D(r)>mD*.6&&D(r)<mD*1.6&&Math.abs(s[r.h]-mH)<mA*.2,avant=X.filter(r=>r.h<ga.h),apres=X.filter(r=>r.h>gz.h),dans=X.filter(r=>r.h>ga.h&&r.h<gz.h);
+      const loin=dans[0]||(apres.filter(pareil).length>1?apres.find(pareil):null)||(avant.filter(pareil).length>1||avant.length>3?avant[0]:null)||(apres.length>3?apres[0]:null);if(loin)bouge=loin.a;else doute=seule||X.some(pareil);const m=new Set(G);C=C.filter(r=>m.has(r)||r.amp<R.ampMin&&place([...G,r]).includes(r));}
     // Un groupe de reps qui se suivent (pas plus de 10 s entre deux) : le plus fourni
     const G=[[]];C.forEach((r,i)=>{if(i&&(r.a-(C[i-1].b??C[i-1].h))*PAS>10)G.push([]);G[G.length-1].push(r);});C=G.sort((x,y)=>y.length-x.length)[0];
     const big=Math.max(...C.map(r=>r.amp)),typ=med(C.filter(r=>r.amp>big*.5).map(r=>r.amp)),pic=med(C.filter(r=>r.amp>big*.6).map(r=>s[r.h])),pleine=r=>r.amp>=typ*.6&&s[r.h]>=pic-typ*.3;
     while(C.length&&!pleine(C[0]))C.shift(); // mise en place
     // une dernière rep ratée peut être toute petite : on la cherche avec un seuil plus fin, juste après la série
     const reste=d=>{if(!d||d.b==null||P<=typ*.3)return 0;const q=s.slice(d.h),t=tournants(q,Math.max(11,typ*.3));let k=0;t.forEach((z,i)=>{if(z.h&&i&&z.i*PAS<14&&q[z.i]-q[t[i-1].i]>=typ*.3&&(!place||place([d,{...d,h:z.i+d.h}]).length>1))k++;});return k;};
-    return{L:C.filter(r=>pleine(r)&&r.amp>=R.ampMin),demis:C.filter(r=>!pleine(r)&&r.amp>=typ*.3).length+reste(C[C.length-1]),bouge};}
+    return{L:C.filter(r=>pleine(r)&&r.amp>=R.ampMin),demis:C.filter(r=>!pleine(r)&&r.amp>=typ*.3).length+reste(C[C.length-1]),bouge,doute};}
   // Phases de chaque rep, en secondes de la vidéo
   function phases(s,v,N,A,L){const der=L[L.length-1];
     return L.map((r,k)=>{const q={bas:A[r.a],haut:A[r.h],amp:r.amp,h:r.h};const[m0,m1]=phase(s,v,r.a,r.h);q.i0=Math.round(m0);q.i1=Math.round(m1);q.monte=(m1-m0)*PAS;q.fin=r===der;
@@ -484,48 +497,68 @@ const ANA=(()=>{
         q.coupe=k===L.length-1&&r.b>=N-2&&e1>=N-3&&Math.abs(v[N-2])>15; // vidéo coupée avant la fin de la descente
         if(q.coupe)q.desc=null;}
       return q;});}
-  // La moindre perte pendant la série refuse la note. Une image isolée ratée est tolérée. place(f) = le corps est là où se fait la série
-  function perte(F,mal,t0,t1,place,lum,c){const n=F.length;let suite=0,tot=0,nb=0,q0=null;const pire={};
-    // personne sur l'image juste avant ou après : sans importance si le corps arrivait ou repartait
-    const parti=(i,pas)=>{for(let k=i;k>=0&&k<n&&Math.abs(F[k].t-F[i].t)<1.5;k+=pas)if(F[k].p&&!place(F[k]))return true;return false;},nom=()=>Object.keys(pire).sort((x,y)=>pire[y]-pire[x])[0];
-    for(let i=0;i<n;i++){const f=F[i],dans=f.t>=t0-.01&&f.t<=t1+.01,pres=!dans&&f.t>=t0-1.2&&f.t<=t1+1.2;if(!dans&&!pres){suite=0;continue;}
-      let m=mal[i];if(dans&&!m&&!place(f))m='bouge';if(pres&&m&&(parti(i,f.t>t1?1:-1)||!f.p&&parti(i,f.t>t1?-1:1)))m='';
-      if(dans)nb++;if(m){suite++;tot++;pire[m]=(pire[m]||0)+1;if(q0==null)q0=f.t;if(suite>=3||(suite>=2&&(m==='perdu'||m==='saut'||m==='bouge')))return refus(lum<45?'sombre':nom(),q0,{cote:c});}
-      else{suite=0;if(tot<=1&&f.t-q0>1)q0=null;}
-      if(dans&&i&&f.t-F[i-1].t>.25)return refus('saccade',f.t,{cote:c});}
-    return tot>Math.max(2,nb*.06)?refus(lum<45?'sombre':nom(),q0,{cote:c}):null;}
+  // Pertes pendant la série. Un trou de 4 images au plus (moins de 0,3 s) est comblé entre deux images sûres. Un trou plus long n'est jamais inventé :
+  // les reps qu'il touche sont dites « pas vues ». Au-delà de 2 s, une rep entière a pu passer sans être comptée : la série est refusée.
+  // Ce qui se passe avant et après la série ne la refuse pas. place(f) = le corps est là où se fait la série
+  const COURT=4;
+  function trous(F,mal,t0,t1,place,lum,c,pq){const n=F.length,L=[],pire={};let nb=0,tot=0,q0=null,k=null;
+    const nom=()=>lum<45?'sombre':Object.keys(pire).sort((x,y)=>pire[y]-pire[x])[0],non=(t,r)=>({ko:refus(r||nom(),t,{cote:c,...(pq&&(r||nom())==='cache'?pq(t0,t1):{})})});
+    for(let i=0;i<n;i++){const f=F[i],dans=f.t>=t0-.01&&f.t<=t1+.01;if(!dans)continue;nb++;if(i&&f.t-F[i-1].t>.25&&F[i-1].t>=t0-.01)return{ko:refus('saccade',f.t,{cote:c})};
+      const m=mal[i]||(place(f)?'':'bouge');if(m){tot++;pire[m]=(pire[m]||0)+1;if(q0==null)q0=f.t;if(!k)L.push(k={a:f.t,b:f.t,n:0,r:m});k.b=f.t;k.n++;}else k=null;}
+    const longs=L.filter(z=>z.b-z.a>.24);if(tot>Math.max(COURT,nb*.3))return non(q0);const gros=longs.find(z=>z.b-z.a>2&&z.a>t0+.15&&z.b<t1-.15);if(gros)return non(gros.a);
+    // corps mal vu juste avant ou juste après : une rep du bord a pu manquer. Sans importance si le corps arrivait ou repartait.
+    const bord=(a,b,pas)=>{const Z=F.filter(f=>f.t>=a&&f.t<=b),i=pas>0?F.findIndex(f=>f.t>b):F.findIndex(f=>f.t>=a)-1;if(Z.some(f=>f.p&&!place(f)))return false;for(let j=i;j>=0&&j<n&&Math.abs(F[j].t-(pas>0?b:a))<1.5;j+=pas)if(F[j].p&&!place(F[j]))return false;return Z.filter(f=>!f.p||mal[F.indexOf(f)]).length>Z.length*.42;};
+    return{longs,flou:tot>nb*.1,bord:bord(t0-1.2,t0-.02,-1)||bord(t1+.02,t1+1.2,1),non};}
+  function perte(...a){const z=trous(...a);return z.ko||(z.longs.length?z.non(z.longs[0].a).ko:null);}
 
   // Presse : on part jambes tendues. La poussée qui débloque le chariot n'est pas une rep, et la dernière descente (chariot reposé) non plus.
   function departHaut(X,s){
     const fixe=q=>{let i=q.i0;while(i>0&&Math.abs(s[i-1]-s[q.i0])<8)i--;return{t:(q.i0-i)*PAS,debut:i===0};};
-    if(X.length>1){const q=X[0],z=fixe(q),r=X.slice(1);if(z.debut||Math.abs(q.bas-med(r.map(x=>x.bas)))>12&&q.amp<med(r.map(x=>x.amp))-12||z.t>2&&z.t>2*Math.max(.5,...r.map(x=>fixe(x).t)))X.shift();}
+    if(X.length>1){const q=X[0],z=fixe(q),r=X.slice(1);if(z.debut||Math.abs(q.bas-med(r.map(x=>x.bas)))>12&&Math.abs(q.haut-q.bas)<med(r.map(x=>Math.abs(x.haut-x.bas)))-12||z.t>2&&z.t>2*Math.max(.5,...r.map(x=>fixe(x).t)))X.shift();}
     const d=X[X.length-1];d.desc=null;d.arret=null;d.e0=d.e1=undefined;return X;}
 
-  function analyse(F0,R,o={}){
+  function analyse(F,R,o={}){
+    if(o.coupe)F=F.filter(f=>f.t>=o.coupe[0]-.01&&f.t<=o.coupe[1]+.01);
+    const r=analyseUne(F,R,o);if(r.ok||r.raison!=='cache'||!r.annexe||o.cache)return r;
+    const q=analyseUne(F,R,{...o,cache:true});return q.ok?q:r;}
+  // De profil, le suivi échange parfois la gauche et la droite : on garde le membre visible, à condition qu'il prolonge le même mouvement.
+  // Un bras ou une jambe qui serait ailleurs n'est jamais pris à la place.
+  // Sur les vraies vidéos de Lucas (pantalon large), le modèle précis place bien genou et cheville avec une confiance de 0,3 à 0,5. En dessous de VU, il devine.
+  // Entre les deux, le point compte si l'os garde sa longueur et ne saute pas (contrôles plus bas).
+  const VU=.3;
+  function fidele(F,R,c,tors){const Q=R.utiles.concat(R.autres),der={};
+    return F.map(f=>{if(!f.p)return f;let p=null;for(const q of Q){const s=R.utiles.includes(q)?.6:.5,i=PT[q][c],j=PT[q][1-c],A=f.p[i],B=f.p[j],d=der[q];let z=A;
+      if(A[2]<s&&B[2]>=s&&B[2]>A[2]+.25){const ref=d&&f.t-d.t<.5?d.p:A,k=(q===R.angle[2]?.55:.3)*(d&&f.t-d.t<.5?Math.max(1,(f.t-d.t)/PAS):1);if(d2(B,ref)<=tors*k){z=B;(p=p||[...f.p])[i]=B;}}
+      if(z[2]>=s)der[q]={p:z,t:f.t};}
+      return p?{...f,p}:f;});}
+  function analyseUne(F0,R,o={}){
     if(R.mesure==='genoux')return analyseGenoux(F0,R,o);
     if(R.seule&&o.vue&&o.vue!==R.vue)return refus(R.vue);
     if(o.vue==='face')return analyseFace(F0,R,o);
     const cache=!!o.cache;
     if(!F0.length)return refus('lecture');
-    const F=F0,n=F.length,avec=F.filter(f=>f.p).length,lum=med(F.map(f=>f.lum==null?128:f.lum));
+    let F=F0;const n=F.length,avec=F.filter(f=>f.p).length,lum=med(F.map(f=>f.lum==null?128:f.lum));
     if(n>1&&(F[n-1].t-F[0].t)/(n-1)>.12)return refus('saccade');
     if(avec<n*.25||avec<8)return refus(lum<45?'sombre':'personne');
     // Côté du corps le mieux vu
-    const vis=c=>{let s=0,k=0;F.forEach(f=>{if(f.p)R.utiles.concat(R.autres).forEach(q=>{s+=f.p[PT[q][c]][2];k++;});});return s/k;};
+    const hors=p=>p[0]<0||p[1]<0||p[0]>(o.w||1e9)||p[1]>(o.h||1e9),vis=c=>{let s=0,k=0;F.forEach(f=>{if(f.p)R.utiles.concat(R.autres).forEach(q=>{const p=f.p[PT[q][c]];s+=hors(p)?0:p[2];k++;});});return s/k;};
     // Si les deux bras se voient aussi bien, c'est celui qui bouge (curl au pupitre, un bras à la fois)
-    const V=[vis(0),vis(1)],bouge=g=>{const a=F.filter(f=>f.p&&R.utiles.every(q=>f.p[PT[q][g]][2]>=.6)).map(f=>coin(...R.angle.map(q=>f.p[PT[q][g]])));return a.length>8?qt(a,.95)-qt(a,.05):0;},B2=Math.abs(V[0]-V[1])<.25?[bouge(0),bouge(1)]:null;
+    const V=[vis(0),vis(1)],bouge=g=>{const a=F.filter(f=>f.p&&R.utiles.every(q=>f.p[PT[q][g]][2]>=VU)).map(f=>coin(...R.angle.map(q=>f.p[PT[q][g]])));return a.length>8?qt(a,.95)-qt(a,.05):0;},B2=Math.abs(V[0]-V[1])<.25?[bouge(0),bouge(1)]:null;
     const c=B2&&Math.abs(B2[0]-B2[1])>25?(B2[1]>B2[0]?1:0):V[1]>V[0]?1:0,pt=(f,q)=>f.p[PT[q][c]];
     const tors=med(F.filter(f=>f.p).map(f=>d2(pt(f,'epaule'),pt(f,'hanche'))))||1;
     const haut=o.h||1e9,larg=o.w||1e9;
     // De profil, les deux épaules se superposent presque : sinon les angles seraient faux, donc rien n'est compté
-    const pasProfil=()=>R.vue==='profil'&&med(F.filter(f=>f.p).map(f=>Math.abs(f.p[11][0]-f.p[12][0])))/tors>.5;
+    const pasProfil=()=>R.vue==='profil'&&med(F0.filter(f=>f.p).map(f=>Math.abs(f.p[11][0]-f.p[12][0])))/tors>.5;
     if(pasProfil())return refus('profil',null,{cote:c});
+    F=fidele(F,R,c,tors);
+    const cachees=[],pq=(a,b)=>{const k={};cachees.forEach(z=>{if(z.t>=a-.01&&z.t<=b+.01)k[z.q]=(k[z.q]||0)+1;});const q=Object.keys(k).sort((x,y)=>k[y]-k[x])[0];return q?{point:q,annexe:Object.keys(k).every(x=>!R.utiles.includes(x)||k[x]<=COURT)}:{};}; // le point caché, et si c'est seulement un point annexe
     // Chaque image : bonne ou non, et pourquoi
     const os=[[R.angle[0],R.angle[1]],[R.angle[1],R.angle[2]]],lg=os.map(([a,b])=>med(F.filter(f=>f.p).map(f=>d2(pt(f,a),pt(f,b)))));
     const demande=cache?R.utiles:R.utiles.concat(R.autres);
     const mal=F.map((f,i)=>{if(!f.p)return'perdu';
-      for(const q of demande){const p=pt(f,q);if(p[0]<0||p[1]<0||p[0]>larg||p[1]>haut)return'cadre';}
-      for(const q of demande)if(pt(f,q)[2]<(R.utiles.includes(q)?.6:.5))return'cache';
+      // un point annexe hors du cadre (épaule coupée au bord) se traite comme un point caché : la note se fait sans lui
+      let h='';for(const q of demande)if(hors(pt(f,q))){if(R.utiles.includes(q))return'cadre';cachees.push({t:f.t,q});h='cache';}
+      for(const q of demande)if(pt(f,q)[2]<VU){cachees.push({t:f.t,q});h='cache';}if(h)return h;
       for(let k=0;k<2;k++){const l=d2(pt(f,os[k][0]),pt(f,os[k][1]))/lg[k];if(l<.5||l>1.7)return'saut';}
       const g=F[i-1];if(g&&g.p){const dt=Math.max(1,(f.t-g.t)/PAS);for(const q of R.utiles)if(d2(pt(f,q),pt(g,q))>tors*(q===R.angle[2]?.55:.3)*dt)return'saut';}
       return'';});
@@ -533,31 +566,45 @@ const ANA=(()=>{
     const A=grille(f=>coin(pt(f,R.angle[0]),pt(f,R.angle[1]),pt(f,R.angle[2])));
     if(!A)return refus('perdu');
     const s=A.map(v=>v*R.sens),v=vitesse(s,N);
-    const cx=grille(f=>(pt(f,'epaule')[0]+(cache?pt(f,'epaule')[0]:pt(f,'hanche')[0]))/2),cy=grille(f=>(pt(f,'epaule')[1]+(cache?pt(f,'epaule')[1]:pt(f,'hanche')[1]))/2);
+    const sur=R.utiles.includes('hanche')?'hanche':'epaule',centre=f=>{const p=pt(f,cache?sur:'epaule'),h=pt(f,cache?sur:'hanche');return[(p[0]+h[0])/2,(p[1]+h[1])/2];},cx=grille(f=>centre(f)[0]),cy=grille(f=>centre(f)[1]); // place du corps, lue sur des points visibles
 
-    const defaut=()=>{const w=mal.filter(Boolean);if(w.length>=3){const k={};w.forEach(x=>k[x]=(k[x]||0)+1);const r=Object.keys(k).sort((x,y)=>k[y]-k[x])[0];return refus(lum<45?'sombre':r,F[mal.findIndex(x=>x===r)].t);}return null;};
+    const defaut=()=>{const w=mal.filter(Boolean);if(w.length>=3){const k={};w.forEach(x=>k[x]=(k[x]||0)+1);const r=Object.keys(k).sort((x,y)=>k[y]-k[x])[0];return refus(lum<45?'sombre':r,F[mal.findIndex(x=>x===r)].t,{cote:c,...(r==='cache'?pq(-1e9,1e9):{})});}return null;};
     // le corps doit être à la place de la série : ni marche avant, ni retour vers le téléphone
-    const{L,demis,bouge:dep}=trouve(s,R,C=>{if(!C.length)return C;const zone=C.flatMap(r=>{const a=[];for(let i=r.a;i<=(r.b??r.h);i++)a.push(i);return a;}),mx=med(zone.map(i=>cx[i])),my=med(zone.map(i=>cy[i]));
+    const{L,demis,bouge:dep,doute}=trouve(s,R,C=>{if(!C.length)return C;const zone=C.flatMap(r=>{const a=[];for(let i=r.a;i<=(r.b??r.h);i++)a.push(i);return a;}),mx=med(zone.map(i=>cx[i])),my=med(zone.map(i=>cy[i]));
       const reste=C.filter(r=>Math.hypot(cx[r.h]-mx,cy[r.h]-my)<tors*.5);return reste.length?reste:C;});
     if(!L.length)return defaut()||refus('zero');
     if(dep!=null)return refus('bouge',T0+dep*PAS,{cote:c});
-    const X=phases(s,v,N,A,L);if(R.departHaut)departHaut(X,s);
+    let X=phases(s,v,N,A,L);
+    // mise en place prise pour une rep : le corps glisse dans l'image pendant la première (ou la dernière), pas pendant les autres
+    {const gl=q=>{let i=q.i0;while(i<q.i1&&s[i]-s[q.i0]<(s[q.i1]-s[q.i0])*.3)i++;const a=cx.slice(i,(q.e1??q.i1)+1),b=cy.slice(i,(q.e1??q.i1)+1);return Math.hypot(Math.max(...a)-Math.min(...a),Math.max(...b)-Math.min(...b))/tors;};
+      if(X.length>2){const G=X.map(gl),m=med(G);if(G[0]>.3&&G[0]>m*3)X.shift();if(X.length>2&&G[G.length-1]>.3&&G[G.length-1]>m*3){X.pop();X[X.length-1].fin=true;}}}
+    // jambe retirée de la machine à la fin (vu sur son vrai leg curl) : un aller deux fois plus rapide que les autres, sans retour, n'est pas une rep
+    if(X.length>3){const q=X[X.length-1];if((q.desc==null||q.coupe)&&q.monte<med(X.slice(0,-1).map(x=>x.monte))*.5){X.pop();X[X.length-1].fin=true;}}
+    if(R.departHaut)departHaut(X,s);
 
     const d0=X[0].i0,d1=X[X.length-1].e1??X[X.length-1].i1,t0=T0+d0*PAS,t1=T0+d1*PAS,mx=med(cx.slice(d0,d1+1)),my=med(cy.slice(d0,d1+1));
-    const place=f=>{if(!f.p)return true;const p=pt(f,'epaule'),h=cache?p:pt(f,'hanche');return Math.hypot((p[0]+h[0])/2-mx,(p[1]+h[1])/2-my)<tors*.5;};
-    const ko=perte(F,mal,t0,t1,place,lum,c);if(ko)return ko;
+    const place=f=>{if(!f.p)return true;const z=centre(f);return Math.hypot(z[0]-mx,z[1]-my)<tors*.5;};
+    const tr=trous(F,mal,t0,t1,place,lum,c,pq);if(tr.ko)return tr.ko;
+    // Le téléphone a glissé et coupe le corps : le suivi devine encore les reps hors du cadre. S'il y en a deux qui ressemblent à la série, on ne compte pas à moitié.
+    {const net=(a,b)=>{const W=F.filter(f=>f.t>=a&&f.t<=b);return W.filter(f=>!f.p||mal[F.indexOf(f)]&&mal[F.indexOf(f)]!=='cadre').length<=W.length*.1;}; // bien suivie du bas au haut
+      const suite=(a,b)=>{const Z=F.filter(f=>f.p&&f.t>=a&&f.t<=b);if(Z.filter(f=>mal[F.indexOf(f)]==='cadre').length<15)return null;const g=regle(Z,Z.map(()=>'')),q=g.grille(f=>coin(pt(f,R.angle[0]),pt(f,R.angle[1]),pt(f,R.angle[2])));if(!q)return null;const w=q.map(z=>z*R.sens),mA=med(X.map(z=>z.amp)),mH=med(X.map(z=>s[z.h])),t=tournants(w,mA*.5),
+        k=t.filter((z,i)=>z.h&&i&&w[z.i]-w[t[i-1].i]>mA*.75&&w[z.i]-w[t[i-1].i]<mA*1.25&&Math.abs(w[z.i]-mH)<mA*.25&&(z.i-t[i-1].i)*PAS>.6&&net(g.T0+t[i-1].i*PAS,g.T0+z.i*PAS));const pres=k.length>1&&(b>t1?g.T0+k[0].i*PAS-t1:t0-g.T0-k[k.length-1].i*PAS)<8;return pres?g.T0+k[0].i*PAS:null;};
+      const x=suite(t1,t1+1e6)??suite(-1,t0);if(x!=null)return refus('cadre',x,{cote:c});}
+    // reps touchées par un trou : retirées des mesures, jamais devinées
+    X.forEach((q,k)=>{q.av=k?X[k-1]:null;q.pasvue=tr.longs.some(z=>z.b>=T0+q.i0*PAS-.05&&z.a<=T0+(q.e1??q.i1)*PAS+.05);});
+    const manq=X.filter(q=>q.pasvue).length;if(X.length-manq<Math.max(manq?2:1,Math.ceil(X.length*.6)))return tr.non(tr.longs[0].a).ko;X=X.filter(q=>!q.pasvue);
     // Même vérification, pendant la série seulement
     if(R.vue==='profil'){const e=F.filter(f=>f.p&&f.t>=t0&&f.t<=t1).map(f=>Math.abs(f.p[11][0]-f.p[12][0]));if(med(e)/tors>.5)return refus('profil',null,{cote:c});}
 
     // ---- Critères
-    const K=R.criteres,pen={},voir=!cache||F.filter(f=>f.p&&f.t>=t0&&f.t<=t1).every(f=>R.autres.every(q=>pt(f,q)[2]>=.5));
+    const K=R.criteres,pen={},voir=!cache||F.filter(f=>f.p&&f.t>=t0&&f.t<=t1).filter(f=>R.autres.some(q=>pt(f,q)[2]<VU||hors(pt(f,q)))).length<=COURT;
     const autres=voir; // buste mesurable
-    const nr=X.length,desc=X.filter(q=>q.desc!=null),entre=X.slice(1); // entre deux reps : le départ de la 1re et la fin de la dernière ne comptent pas
+    const nr=X.length,desc=X.filter(q=>q.desc!=null),entre=X.filter(q=>q.av&&!q.av.pasvue); // entre deux reps : le départ de la 1re et la fin de la dernière ne comptent pas
     // moyenne des reps, tirée vers les pires
     const note=(k,a,poids)=>{if(!a.length)return;const g=.6*moy(a)+.4*Math.max(...a);if(g>0)pen[k]=(pen[k]||0)+g*(poids??K[k].poids);};
     const manque=(k,a)=>R.sens*(k==='contracte'?1:-1)>0?a.map(z=>gravite(-z,-K[k].ok,-K[k].nul)):a.map(z=>gravite(z,K[k].ok,K[k].nul));
     if(K.contracte)note('contracte',manque('contracte',X.map(q=>q.haut)));
-    if(K.depart)note('depart',manque('depart',nr>1?entre.map(q=>q.bas):[X[0].bas]));
+    if(K.depart)note('depart',manque('depart',entre.length?entre.map(q=>q.bas):[X[0].bas]));
     if(K.retour){const Z=K.retour;note('retour',desc.map(q=>gravite(-q.desc,-(Z.min-(Z.marge||.25)),-Z.nulMin)));note('lent',desc.map(q=>gravite(q.desc,Z.max+.2,Z.nulMax)),Z.poidsLent);}
     if(K.trait)note('trait',X.map((q,k)=>{const am=s[q.i1]-s[q.i0],mv=am/Math.max(PAS,q.monte);let z=0,arr=0,quart=q.i1;
       for(let i=q.i0;i<=q.i1;i++){const pr=(s[i]-s[q.i0])/am;if(pr>=.25&&quart===q.i1)quart=i;if(pr>.12&&pr<.85&&v[i]<.15*mv){z++;arr=Math.max(arr,z);}else z=0;}
@@ -566,10 +613,10 @@ const ANA=(()=>{
     // angle : l'arrêt ne compte que si le membre est assez tendu (maintien de la leg extension)
     if(K.arret)note('arret',X.filter(q=>q.arret!=null).map(q=>K.arret.angle&&q.haut<K.arret.angle?1:gravite(-q.arret,-K.arret.ok,-K.arret.nul)));
     if(K.verrou)note('verrou',X.filter(q=>q.arret!=null).map(q=>(q.verrou=q.haut>=K.verrou.angle&&q.arret>=K.verrou.arret)?1:0));
-    if(K.bas)note('bas',entre.filter((q,k)=>X[k].e1!=null).map(q=>{const w=X[X.indexOf(q)-1];q.pause=(q.i0-w.e1)*PAS;return gravite(-q.pause,-K.bas.ok,-K.bas.nul);}));
+    if(K.bas)note('bas',entre.filter(q=>q.av.e1!=null).map(q=>{const w=q.av;q.pause=(q.i0-w.e1)*PAS;return gravite(-q.pause,-K.bas.ok,-K.bas.nul);}));
     if(K.ampli&&nr>1){const best=qt(X.map(q=>q.amp),.9);note('ampli',X.map(q=>gravite(-q.amp/best,-K.ampli.ok,-K.ampli.nul)));}
     if(K.ampli&&demis>1)pen.ampli=Math.max(pen.ampli||0,K.ampli.poids*Math.min(1,demis/3)); // reps devenues trop courtes pour compter
-    if(K.relache)note('relache',entre.map((q,k)=>{const w=X[k],st=w.e1!=null?(q.i0-w.e1)*PAS:0;q.relache=q.bas>=K.relache.angle&&st>=K.relache.arret;return q.relache?1:0;}));
+    if(K.relache)note('relache',entre.map(q=>{const w=q.av,st=w.e1!=null?(q.i0-w.e1)*PAS:0;q.relache=q.bas>=K.relache.angle&&st>=K.relache.arret;return q.relache?1:0;}));
     // Hanche cachée : le balancement se lit sur l'épaule, avec une longueur de buste estimée depuis le bras
     const parBras=!autres&&R.segment[0]==='epaule',tb=1.6*lg[0],ex=parBras?grille(f=>pt(f,'epaule')[0]):null;
     const B=autres?grille(f=>dir(pt(f,'hanche'),pt(f,'epaule')),1):parBras?ex.map(x=>deg(Math.atan((x-med(ex.slice(d0,d1+1)))/tb))):null,S=grille(f=>dir(pt(f,R.segment[0]),pt(f,R.segment[1])),1);
@@ -592,7 +639,7 @@ const ANA=(()=>{
     if(R.dosAvant&&pr&&pr[0]==='depart'&&pen.buste>=2)pr=['buste',pen.buste]; // jamais « descends plus bas » si le bassin décolle déjà
     let rouge=null;if(pr){const l=pr[0]==='lent',z=K[l?'retour':pr[0]];rouge={c:pr[0],t:l?z.tLent:z.t,d:l?z.dLent:z.d,seg:z.seg};}
     const r1=x=>Math.round(x*10)/10;
-    return{ok:true,note:R.sansNote?null:nt===100&&total>.3?99:nt,raison:R.sansNote?'reps':null,cote:c,n:nr,demis,rouge,fiab:cache||R.sansNote?'moyenne':'bonne',pasvu:K.buste&&!B?'Buste':null,pen:Object.fromEntries(Object.entries(pen).map(([k,p])=>[k,r1(p)])),
+    return{ok:true,note:R.sansNote?null:nt===100&&total>.3?99:nt,raison:R.sansNote?'reps':null,cote:c,n:nr,demis,rouge,fiab:cache||R.sansNote||manq||tr.bord||doute||tr.flou||X.some(q=>q.monte<.35)?'moyenne':'bonne',manq,tmanq:manq?r1(tr.longs[0].a):null,bord:tr.bord||doute,pasvu:K.buste&&!B?'Buste':null,pen:Object.fromEntries(Object.entries(pen).map(([k,p])=>[k,r1(p)])),
       reps:X.map(q=>[r1(q.monte),q.desc==null?null:r1(q.desc),Math.round(q.amp)]),amp:Math.round(med(X.map(q=>q.amp))),debut:r1(t0),fin:r1(t1),
       detail:X.map(q=>({bas:Math.round(q.bas),haut:Math.round(q.haut),monte:q.monte,desc:q.desc,arret:q.arret,buste:q.buste,seg:q.seg,colle:q.colle,palier:q.palier,mou:q.mou,relache:q.relache,verrou:q.verrou,pause:q.pause,glisse:q.glisse,plie:q.plie}))};
   }
@@ -694,13 +741,15 @@ const VI={
 };
 const RAISONS={ // titre, puis quoi faire
   sombre:['Trop sombre','Filme avec plus de lumière'],personne:['Personne sur l\'image','Mets tout ton corps dans le cadre'],cadre:['Corps hors cadre','Recule le téléphone'],
-  cache:['Bras caché','Change le téléphone de côté'],perdu:['Corps perdu en route','Téléphone fixe, personne devant'],bouge:['Le cadre bouge','Pose le téléphone, ne le tiens pas à la main'],saut:['Suivi décroché','Habits près du corps, personne derrière'],
+  cache:['Bras caché','Change le téléphone de côté'],perdu:['Corps perdu en route','Téléphone fixe, personne devant'],bouge:['Le cadre a changé en route','Le téléphone a bougé ou quelqu\'un est passé devant. Tu peux couper ce passage'],saut:['Suivi décroché','Habits près du corps, personne derrière'],
   compte:['Comptage pas sûr','Les deux bras ne font pas le même nombre de reps'],face:['Pas de face','Pose le téléphone pile en face'],
   profil:['Pas de profil','Pose le téléphone pile sur le côté'],saccade:['Vidéo saccadée','Filme avec l\'appareil photo du téléphone'],zero:['Aucune rep trouvée','Vérifie l\'exo choisi et filme toute la série'],
   ralenti:['Vidéo au ralenti','Les secondes seraient fausses : filme en vitesse normale'],longue:['Vidéo trop longue','Coupe-la à moins de 5 minutes'],
   codec:['Vidéo illisible ici','Appareil photo, réglages vidéo : désactive HEVC (haute efficacité), puis refilme'],lecture:['Vidéo illisible ici','Le fichier est abîmé ou coupé'],
   suivi:['Suivi impossible sur ce téléphone','Ferme les autres apps et réessaie'],
 };
+const CACHES={epaule:'Épaule cachée',coude:'Coude caché',poignet:'Main cachée',hanche:'Hanche cachée',genou:'Genou caché',cheville:'Cheville cachée',talon:'Pied caché',pointe:'Pied caché'};
+const mnS=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
 const cleRegle=n=>Object.keys(REGLES).find(k=>REGLES[k].noms.includes(norm(n)))||null;
 const regleDe=x=>x?REGLES[cleRegle(x.name)||x.regle]||null:null;
 const vTous=()=>vidOk(D.videos),vPar=id=>vTous().find(v=>v.id===id);
@@ -717,7 +766,8 @@ const IDB=(()=>{let db=null;
   const ouvre=()=>db||(db=new Promise((ok,ko)=>{const r=indexedDB.open('muscu-video',1);r.onupgradeneeded=()=>['files','poses','img','envoi'].forEach(n=>r.result.createObjectStore(n,{keyPath:'id'}));
     r.onsuccess=()=>{r.result.onversionchange=()=>{r.result.close();db=null;};r.result.onclose=()=>{db=null;};ok(r.result);};r.onerror=()=>{db=null;ko(r.error);};}));
   const fais=async(n,mode,fn)=>{const d=await ouvre();return new Promise((ok,ko)=>{const t=d.transaction(n,mode),q=fn(t.objectStore(n));t.oncomplete=()=>ok(q&&q.result);t.onerror=t.onabort=()=>ko(t.error);});};
-  return{get:(n,id)=>fais(n,'readonly',s=>s.get(id)),put:(n,o)=>fais(n,'readwrite',s=>s.put(o)),del:(n,id)=>fais(n,'readwrite',s=>s.delete(id)),tous:n=>fais(n,'readonly',s=>s.getAll()),cles:n=>fais(n,'readonly',s=>s.getAllKeys())};})();
+  return{get:(n,id)=>fais(n,'readonly',s=>s.get(id)),put:(n,o)=>fais(n,'readwrite',s=>s.put(o)),del:(n,id)=>fais(n,'readwrite',s=>s.delete(id)),tous:n=>fais(n,'readonly',s=>s.getAll()),
+    deux:async(f,p)=>{const d=await ouvre();return new Promise((ok,ko)=>{const t=d.transaction(['files','poses'],'readwrite');t.objectStore('files').put(f);if(p)t.objectStore('poses').put(p);t.oncomplete=()=>ok();t.onerror=t.onabort=()=>ko(t.error);});},cles:n=>fais(n,'readonly',s=>s.getAllKeys())};})();
 
 // ---------- Lecture rapide de l'en-tête MP4 : date, codec, ralenti ----------
 async function mp4Info(b){
@@ -740,7 +790,7 @@ async function mp4Info(b){
   }catch(e){}return R;}
 
 // ---------- Suivi du corps : MediaPipe Pose, fichiers dans pose/, chargés à la première analyse puis gardés ----------
-const POSEC='muscu-pose-1',PF=[['pose.js',47089],['pose_web.binarypb',1007],['pose_solution_packed_assets_loader.js',8002],['pose_solution_simd_wasm_bin.js',276478],['pose_solution_packed_assets.data',2962288],['pose_solution_simd_wasm_bin.wasm',6104372],['pose_landmark_lite.tflite',2819824],['mediabunny.min.mjs',767157]];
+const POSEC='muscu-pose-2',PF=[['pose.js',47089],['pose_web.binarypb',1007],['pose_solution_packed_assets_loader.js',8002],['pose_solution_simd_wasm_bin.js',276478],['pose_solution_packed_assets.data',2962288],['pose_solution_simd_wasm_bin.wasm',6104372],['pose_landmark_full.tflite',6440512],['mediabunny.min.mjs',767157]];
 const poseU=f=>new URL('pose/'+f,location.href.split(/[?#]/)[0]).href;
 // Adresse de la copie gardée sur le téléphone (à défaut, l'adresse en ligne) : l'analyse marche alors sans aucun réseau
 const LOC={};const loc=f=>LOC[f]||poseU(f);
@@ -748,11 +798,12 @@ async function local(f){if(LOC[f]||!window.caches)return;const r=await(await cac
 async function chargePose(av,stop){
   const tout=PF.reduce((a,f)=>a+f[1],0);let fait=0;
   // tous les fichiers en même temps ; ceux déjà reçus sont gardés, même si un autre échoue
-  if(window.caches){const c=await caches.open(POSEC);let mort=false;const plus=k=>{fait+=k;if(!mort)av(Math.min(1,fait/tout));};
+  if(window.caches){const c=await caches.open(POSEC),vieille=await caches.has('muscu-pose-1')?await caches.open('muscu-pose-1'):null;let mort=false;const plus=k=>{fait+=k;if(!mort)av(Math.min(1,fait/tout));};
     try{await Promise.all(PF.map(async([f,n])=>{const u=poseU(f);if(stop())throw 'stop';
+      if(vieille&&!await c.match(u)){const q=await vieille.match(u);if(q)await c.put(u,q);} // déjà téléchargé par la version d'avant
       if(LOC[f]||await c.match(u)){await local(f);plus(n);return;}
       const r=await fetch(u,{cache:'no-cache'});if(!r.ok)throw 'reseau';const rd=r.body.getReader(),L=[];let k=0;for(;;){const q=await rd.read();if(q.done)break;if(stop()){rd.cancel();throw 'stop';}L.push(q.value);k+=q.value.length;plus(q.value.length);}
-      if(k!==n)throw 'reseau';await c.put(u,new Response(new Blob(L),{headers:{'Content-Type':r.headers.get('content-type')||'application/octet-stream'}}));await local(f);}));}
+      if(k!==n)throw 'reseau';await c.put(u,new Response(new Blob(L),{headers:{'Content-Type':r.headers.get('content-type')||'application/octet-stream'}}));await local(f);}));if(vieille)await caches.delete('muscu-pose-1');}
     finally{mort=true;}}
   if(!window.Pose)await new Promise((ok,ko)=>{const s=document.createElement('script');s.src=loc('pose.js');s.onload=ok;s.onerror=()=>{s.remove();ko('reseau');};document.head.appendChild(s);});
 }
@@ -769,7 +820,7 @@ async function litSuite(blob,debut,image){
   }catch(e){try{inp&&inp.dispose();}catch(_){}if(typeof e==='string')throw e;return false;}}
 async function ouvrePose(){
   const P=new Pose({locateFile:f=>loc(f)});let out=null;
-  P.setOptions({modelComplexity:0,smoothLandmarks:false,enableSegmentation:false,minDetectionConfidence:.5,minTrackingConfidence:.5});
+  P.setOptions({modelComplexity:1,smoothLandmarks:false,enableSegmentation:false,minDetectionConfidence:.5,minTrackingConfidence:.5});
   P.onResults(r=>{out=r.poseLandmarks||null;});
   await delai(P.initialize(),60000,'suivi');let n=0;
   return{voit:async(img,ms)=>{out=null;await delai(P.send({image:img},ms),n++?20000:90000,'suivi');return out;},ferme:()=>{try{const q=P.close();if(q&&q.catch)q.catch(()=>{});}catch(e){}}};
@@ -820,7 +871,7 @@ async function analyseVideo(id){
     if(F.length<2)throw 'lecture';
     const R=regleDe(D.exercises[e.exo]);let r;
     if(!R){r={ok:true,note:null,raison:'regle',cote:0};if(F.filter(f=>f.p).length<F.length*.25)r={ok:false,note:null,raison:F[0].lum<45?'sombre':'personne'};}
-    else r=ANA.analyse(F,R,{cache:e.cache,vue:e.vue,w:W,h:H});
+    else r=ANA.analyse(F,R,{cache:e.cache,vue:e.vue,w:W,h:H,coupe:e.coupe});
     const img=img0==null?'':ic.toDataURL('image/jpeg',.7); // image de la liste : au milieu de la série
     await gardePoses({...emballe(F,W,H),id,img,cote:r.cote||0});
     fin=r;
@@ -828,28 +879,37 @@ async function analyseVideo(id){
   document.removeEventListener('visibilitychange',vu);if(verrou)verrou.release().catch(()=>{});if(suivi)suivi.ferme();const v=$('#pan .vb video');if(v){v.removeAttribute('src');v.load();}if(url)URL.revokeObjectURL(url);
   ANAL=null;
   if(fin&&fin.raison==='reseau'){fin=null;toast('Il faut du réseau la première fois, pour charger le suivi du corps.');}
+  // recalcul raté pour une raison technique : l'ancien résultat reste
+  if(fin&&e.etat==='fini'&&['suivi','lecture','codec'].includes(fin.raison)){fin=null;toast('Recalcul impossible, l\'ancien résultat reste.');if(pan&&pan.t==='video'&&pan.id===id)pan={t:'video',p:'res',id,back:pan.back};}
+  const rend=()=>e.etat==='fini'&&vPar(id);
+  if(!fin&&rend()&&pan&&pan.t==='video'&&pan.id===id){pousse();pan={t:'video',p:'res',id,back:pan.back};render();return;}
   pousse();if(!fin||!vPar(id)){ // annulée, ou vidéo supprimée depuis l'autre appareil
     if(pan&&pan.t==='video'&&pan.id===id){pan=null;render();}return;}
   vMaj(id,resume(fin));
-  if(fin.ok)enfile(id);
+  squelRefait(id);
+  if(finieLe(vPar(id).date)&&!vPar(id).stop)enfile(id); // séance déjà terminée : la vidéo part dès que l'analyse est finie
   if(pan&&pan.t==='video'&&pan.id===id){pan={t:'video',p:'res',id,back:pan.back};renderPan();$('#pan').scrollTop=0;}else dessine();
 }
-const resume=r=>({face:r.face||null,pasvu:r.pasvu||null,etat:'fini',note:r.note??null,raison:r.raison||null,t:r.t??null,n:r.n??null,demis:r.demis||0,rouge:r.rouge||null,fiab:r.fiab||null,reps:r.reps||null,amp:r.amp??null});
+// Vidéo déjà sur Dropbox et recalculée : son nouveau squelette remplace l'ancien
+async function squelRefait(id){const v=vPar(id);if(v&&v.path){await IDB.put('envoi',{id:'s'+id,squel:id,at:Date.now()}).catch(()=>{});pousse();}}
+const resume=r=>({ver:2,point:r.point||null,manq:r.manq||0,tmanq:r.tmanq??null,bord:!!r.bord,serie:r.ok&&r.debut!=null&&r.fin!=null?[r.debut,r.fin]:null,face:r.face||null,pasvu:r.pasvu||null,etat:'fini',note:r.note??null,raison:r.raison||null,t:r.t??null,n:r.n??null,demis:r.demis||0,rouge:r.rouge||null,fiab:r.fiab||null,reps:r.reps||null,amp:r.amp??null});
 // Points compacts : entiers, 16 par pixel
 function emballe(F,w,h){const P=new Int16Array(F.length*99);F.forEach((f,i)=>{for(let k=0;k<33;k++){const q=f.p&&f.p[k],o=i*99+k*3;P[o]=q?Math.max(-32000,Math.min(32000,Math.round(q[0]*16))):0;P[o+1]=q?Math.max(-32000,Math.min(32000,Math.round(q[1]*16))):0;P[o+2]=q?Math.round(q[2]*1000):-1;}});return{w,h,t:F.map(f=>Math.round(f.t*1000)),lum:F.map(f=>Math.round(f.lum??128)),P};}
+// Garde les points entre a et z, en secondes, et remet les heures à zéro
+function coupePoses(s,a,z){let i=s.t.findIndex(t=>t>=a*1000-20),k=s.t.length;if(i<0)return s;while(k>i&&s.t[k-1]>z*1000+20)k--;return{...s,t:s.t.slice(i,k).map(t=>Math.max(0,t-Math.round(a*1000))),lum:s.lum?s.lum.slice(i,k):s.lum,P:s.P.slice(i*99,k*99)};}
 const corpsA=(s,i)=>i>=s.t.length||s.P[i*99+2]<0?null:Array.from({length:33},(_,k)=>{const o=i*99+k*3;return[s.P[o]/16,s.P[o+1]/16,s.P[o+2]/1000];});
 const deballe=s=>s.t.map((t,i)=>({t:t/1000,lum:s.lum?s.lum[i]:128,p:corpsA(s,i)}));
 const LIENS=[[11,13],[13,15],[12,14],[14,16],[11,12],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[27,29],[29,31],[27,31],[28,30],[30,32],[28,32]],NOEUDS=[...new Set(LIENS.flat())];
 // Traits sur le corps ; mal = {seg, R, cote} : le morceau à corriger passe en rouge
 function squelette(g,p,W,H,mal){if(!p)return;const e=Math.max(W,H)/150;let rg=[];
   if(mal&&mal.R){const c=mal.cote||0,q=k=>ANA.PT[k][c],A=mal.R.angle;rg=mal.seg==='buste'?[[q('epaule'),q('hanche')]]:mal.seg==='segment'?[[q(mal.R.segment[0]),q(mal.R.segment[1])]]:[[q(A[0]),q(A[1])],[q(A[1]),q(A[2])]];}
-  const vu=k=>p[k][2]>=.4;g.lineCap='round';
+  const vu=k=>p[k][2]>=.3;g.lineCap='round';
   for(const[c,l]of[['rgba(0,0,0,.55)',e*1.9],['#fff',e]]){g.strokeStyle=c;g.lineWidth=l;g.beginPath();LIENS.forEach(([a,b])=>{if(vu(a)&&vu(b)){g.moveTo(p[a][0],p[a][1]);g.lineTo(p[b][0],p[b][1]);}});g.stroke();}
   if(rg.length){g.strokeStyle='#ff3b2f';g.lineWidth=e*1.7;g.beginPath();rg.forEach(([a,b])=>{g.moveTo(p[a][0],p[a][1]);g.lineTo(p[b][0],p[b][1]);});g.stroke();}
   const roug=new Set(rg.flat());g.lineWidth=e*.5;NOEUDS.forEach(k=>{if(!vu(k)&&!roug.has(k))return;g.beginPath();g.arc(p[k][0],p[k][1],e*1.05,0,7);g.fillStyle=roug.has(k)?'#ff3b2f':'#fff';g.strokeStyle='#000';g.fill();g.stroke();});}
 
 // ---------- Pages ----------
-const ligneVideo=(v,sansDate)=>`<button class="vl" data-act="video" data-id="${esc(v.id)}">${IMG.get(v.id)?`<span class="mi" style="background-image:url(${IMG.get(v.id)})"></span>`:`<span class="mi" data-img="${esc(v.id)}">${VI.cam}</span>`}<span class="nm">${esc(nomV(v))}<small>${sansDate?'':jourTxt(v.date)+'<br>'}${TYPES[v.type]||''}${v.w>0?' · '+fmt(v.w)+'&nbsp;kg':''}</small>${(v.note!=null||v.raison==='reps')&&v.rouge?`<small style="color:var(--rouge)">${esc(v.rouge.t)}</small>`:''}</span>${v.note!=null?`<span class="nt">${v.note}<small> %</small></span>`:`<span class="muted">${v.etat!=='fini'?'À analyser':v.raison==='regle'||v.raison==='vue'?'':v.raison==='reps'?v.n+' rep'+(v.n>1?'s':''):'Pas fiable'}</span>`}${I.av}</button>`;
+const ligneVideo=(v,sansDate)=>`<button class="vl" data-act="video" data-id="${esc(v.id)}">${IMG.get(v.id)?`<span class="mi" style="background-image:url(${IMG.get(v.id)})"></span>`:`<span class="mi" data-img="${esc(v.id)}">${VI.cam}</span>`}<span class="nm">${esc(nomV(v))}<small>${sansDate?'':jourTxt(v.date)+'<br>'}${TYPES[v.type]||''}${v.w>0?' · '+fmt(v.w)+'&nbsp;kg':''}${v.path?'':'<br>Pas envoyée'}</small>${(v.note!=null||v.raison==='reps')&&v.rouge?`<small style="color:var(--rouge)">${esc(v.rouge.t)}</small>`:''}</span>${v.note!=null?`<span class="nt">${v.note}<small> %</small></span>`:`<span class="muted">${v.etat!=='fini'?'À analyser':v.raison==='regle'||v.raison==='vue'?'':v.raison==='reps'?v.n+' rep'+(v.n>1?'s':''):'Pas fiable'}</span>`}${I.av}</button>`;
 function vVideo(){
   const L=[...vTous()].sort((a,b)=>a.date+a.id<b.date+b.id?1:-1);
   setTimeout(()=>{images();etatEnvoi();});
@@ -898,30 +958,48 @@ function blocPoids(v){const x=D.exercises[v.exo];if(v.note==null||v.note>=CONSEI
   if(hist(v.exo,s=>s.type===v.type).some(s=>s.date>v.date))return''; // série refaite depuis : le conseil est dépassé
   return`<div class="chg"><div class="c"><s>${fmt(v.w)}</s>${I.av}<span>${fmt(q)} kg</span></div><p>${TYPES[v.type]}, prochaine séance</p><button class="btn" data-v="valide" data-w="${q}">Valider</button></div>`;}
 // Avant de monter le poids : assez de reps, et aucun défaut d'amplitude ni d'élan. Un conseil, jamais un blocage.
-function blocMontee(v,R){const x=D.exercises[v.exo],m=R&&R.montee;if(!m||!x||v.type!=='top'||!(v.w>0)||v.note==null||v.note<m.note)return'';const q=loadsSet(x)?upW(v.w,x):null;if(!(q>v.w)||hist(v.exo,s=>s.type===v.type).some(s=>s.date>v.date))return'';
+function blocMontee(v,R){const x=D.exercises[v.exo],m=R&&R.montee;if(!m||v.manq||!x||v.type!=='top'||!(v.w>0)||v.note==null||v.note<m.note)return'';const q=loadsSet(x)?upW(v.w,x):null;if(!(q>v.w)||hist(v.exo,s=>s.type===v.type).some(s=>s.date>v.date))return'';
   const ok=v.n>=m.reps&&!(v.rouge&&['contracte','depart','buste'].includes(v.rouge.c));
   return`<p class="muted" style="margin:14px 0">${ok?`Forme et reps bonnes : tu peux monter à ${fmt(q)} kg.`:`Reste à ${fmt(v.w)} kg avant de monter : vise ${m.reps} reps propres.`}</p>`;}
 const serieJ=v=>{const d=D.draft;if(!d||v.date!==d.date||!(v.n>0)||v.note==null&&v.raison!=='vue'&&v.raison!=='reps')return null;const e=d.exos.find(e=>e.id===v.exo),s=e&&e.sets.find(z=>z.type===v.type);return s&&s.reps!==v.n?{e,s}:null;};
 function pRes(id){const v=vPar(id);if(!v)return ptete('Vidéo')+'<main><p class="muted">Vidéo supprimée.</p></main>';
-  const x=D.exercises[v.exo],R=regleDe(x),bon=v.etat==='fini'&&(v.note!=null||v.raison==='regle'||v.raison==='vue'||v.raison==='reps'),ra=v.raison==='cache'&&R?[R.membre,RAISONS.cache[1]]:RAISONS[v.raison];
-  let h=ptete(nomV(v))+`<main><p class="muted" style="margin:0 0 8px">${jourTxt(v.date)} · ${TYPES[v.type]}${v.w>0?' · '+fmt(v.w)+' kg':''}</p><div class="vb" style="aspect-ratio:9/16;width:min(100%,31.5vh)"><video muted playsinline loop controls preload="auto"></video><canvas></canvas><p></p></div>`;
+  const x=D.exercises[v.exo],R=regleDe(x),bon=v.etat==='fini'&&(v.note!=null||v.raison==='regle'||v.raison==='vue'||v.raison==='reps'),ra=v.raison==='cache'&&R?[CACHES[v.point]||R.membre,RAISONS.cache[1]]:RAISONS[v.raison],vieux=!(v.ver>=2);
+  let h=ptete(nomV(v))+`<main><p class="muted" style="margin:0 0 8px">${jourTxt(v.date)} · ${TYPES[v.type]}${v.w>0?' · '+fmt(v.w)+' kg':''}</p><div class="vb" style="aspect-ratio:9/16;width:min(100%,31.5vh)"><video muted playsinline loop preload="auto"></video><canvas></canvas><p></p><button class="tap" data-v="pause" aria-label="Pause ou lecture"></button></div><div class="lec"><input type="range" min="0" max="1000" value="0" aria-label="Avancer dans la vidéo"><span>0:00</span></div>`;
   if(v.etat!=='fini')h+='<button class="btn" data-v="analyse">Analyser</button>';
-  else if(!bon)h+=`<div class="refu"><h2>${v.raison==='zero'?'Pas de note':'Vidéo pas fiable, refilme'}</h2><p><b>${esc(ra?ra[0]:'Suivi impossible')}</b>${v.t!=null?`, à ${Math.floor(v.t/60)}:${String(Math.floor(v.t%60)).padStart(2,'0')}`:''}</p><p class="muted">${esc(ra?ra[1]:'')}</p></div><button class="btn" data-v="refilme">Refilmer</button>${v.path?'':'<button class="btn vide" data-v="garde">Garder la vidéo quand même</button>'}`;
+  else if(!bon)h+=`<div class="refu"><h2>${v.raison==='zero'?'Pas de note':'Vidéo pas fiable, refilme'}</h2><p><b>${esc(ra?ra[0]:'Suivi impossible')}</b>${v.t!=null?`, à ${mnS(v.t)}`:''}</p><p class="muted">${esc(vieux?'Le suivi du corps a été amélioré depuis : recalcule avant de refilmer.':ra?ra[1]:'')}</p></div>${vieux?'<button class="btn" data-v="recalc">Recalculer</button>':''}<button class="btn${vieux?' vide':''}" data-v="refilme">Refilmer</button>`;
   else if(v.note==null&&!v.n)h+=`<p class="muted" style="margin:16px 0">${v.raison==='vue'?'De face, pas de note. Refilme de profil pour en avoir une.':R?'Les règles de cet exo existent maintenant.':'Les règles de cet exo ne sont pas encore écrites. Pas de note.'}</p>${v.raison==='regle'&&R?'<button class="btn" data-v="note">Noter cette vidéo</button>':''}`;
   else{const m=medi(v.reps.map(q=>q[0])),d=medi(v.reps.map(q=>q[1]).filter(q=>q!=null)),mots=R&&R.mots||(R&&R.angle[1]==='coude'&&R.sens>0?['Descente','Remontée']:['Montée','Descente']),sans=v.raison==='reps',f=v.face; // triceps : l'effort va vers le bas
     const pr=v.rouge?`<b>${esc(v.rouge.t)}</b><span>${esc(v.rouge.d)}</span>`:`<span>${sans?'Rien à corriger de ce que l\'app mesure.':f?'Rien à corriger de ce qui se voit de face.':'Rien à corriger sur cette série.'}</span>`;
     h+=f||sans?`<div class="not"><div class="pr"><div class="fia">${sans?'Pas de note sur cet exo':'De face : pas de note'}</div>${pr}</div></div>`:`<div class="not">${anneau(v.note)}<div class="pr">${v.fiab==='moyenne'?`<div class="fia">Fiabilité moyenne${v.pasvu?' : '+esc(v.pasvu.toLowerCase())+' pas vu':''}</div>`:''}${pr}</div></div>`;
     h+=`<div class="mes"><span><b>${v.n}</b>rep${v.n>1?'s':''}${f&&f.mode==='alterne'?' par bras':''}${v.demis?' + '+v.demis+' demi':''}</span><span><b>${f&&!sans?'≈ ':''}${fmt(m)} s</b>${mots[0].toLowerCase()}</span><span><b>${d==null?'–':(f&&!sans?'≈ ':'')+fmt(d)+' s'}</b>${mots[1].toLowerCase()}</span>${f?`<span><b>${f.sym==null?'–':f.sym+' %'}</b>écart gauche droite</span>`:`<span><b>${v.amp}°</b>amplitude</span>`}</div>${barres(v,R,mots)}${sans?'<p class="muted" style="margin:12px 0 0">Chaque rep est comparée à ta meilleure de la série.</p>':f?'<p class="muted" style="margin:12px 0 0">La flexion ne se voit pas de face. Filme de profil pour la note.</p>':blocPoids(v)+blocMontee(v,R)}`;
-    const j=serieJ(v);if(j)h+=`<button class="btn vide" data-v="reps">Mettre ${v.n} rep${v.n>1?'s':''} dans ${v.type==='fixe'?'ma 1re série':'mon '+TYPES[v.type].toLowerCase()}</button>`;
+    if(v.manq)h+=`<p class="muted" style="margin:12px 0 0"><b>Vu en partie :</b> ${v.manq} rep${v.manq>1?'s':''} pas vue${v.manq>1?'s':''}${v.tmanq!=null?', à '+mnS(v.tmanq):''}. La note porte sur les autres.</p>`;
+    else if(v.bord)h+='<p class="muted" style="margin:12px 0 0">Début ou fin de série pas bien vu : vérifie le nombre de reps.</p>';
+    const j=v.manq?null:serieJ(v);if(j)h+=`<button class="btn vide" data-v="reps">Mettre ${v.n} rep${v.n>1?'s':''} dans ${v.type==='fixe'?'ma 1re série':'mon '+TYPES[v.type].toLowerCase()}</button>`;
     if(R&&(R.provisoire||Object.values(R.criteres).every(c=>c.source==='provisoire')))h+='<p class="muted" style="margin-top:8px">Règles de cet exo encore provisoires.</p>';}
+  if(v.etat==='fini')h+=pCoupe(v)+(!bon&&vieux?'':'<button class="btn vide" data-v="recalc">Recalculer</button>');
   return h+`<div id="venv" style="margin-top:14px"></div><button class="btn rouge" data-v="suppr">Supprimer la vidéo</button></main>`;}
+// ---------- Couper le début et la fin : deux poignées. La vidéo de la Galerie n'est jamais touchée ----------
+let CP=null; // réglage en cours : {id, a, b, dur}
+function pCoupe(v){if(!CP||CP.id!==v.id)return`<button class="btn vide" data-v="coupe">${v.coupe?'Coupée de '+mnS(v.coupe[0])+' à '+mnS(v.coupe[1])+' : changer':'Couper le début et la fin'}</button>`;
+  return`<div class="cpe"><div class="c2"><i></i><input type="range" min="0" max="1000" value="${Math.round(CP.a/CP.dur*1000)}" data-c="a" aria-label="Début gardé"><input type="range" min="0" max="1000" value="${Math.round(CP.b/CP.dur*1000)}" data-c="b" aria-label="Fin gardée"></div><p><b></b></p>
+    <button class="btn" data-v="coupeok">Garder ce passage</button><button class="btn vide" data-v="coupenon">${v.coupe?'Remettre toute la vidéo':'Annuler'}</button></div>`;}
+function coupeVu(){const e=$('#pan .cpe');if(!e||!CP)return;const q=e.querySelector('i').style;q.setProperty('--a',CP.a/CP.dur*100+'%');q.setProperty('--b',CP.b/CP.dur*100+'%');e.querySelector('p b').textContent='Gardé : de '+mnS(CP.a)+' à '+mnS(CP.b);}
+document.addEventListener('input',e=>{const l=LEC&&LEC.v,t=e.target;if(t.closest('#pan .lec')&&l&&l.duration){l.pause();l.currentTime=t.value/1000*l.duration;return;}
+  if(!t.closest('#pan .cpe')||!CP)return;const x=t.value/1000*CP.dur;if(t.dataset.c==='a')CP.a=Math.max(0,Math.min(x,CP.b-3));else CP.b=Math.min(CP.dur,Math.max(x,CP.a+3));t.value=Math.round(CP[t.dataset.c]/CP.dur*1000);coupeVu();if(l&&l.duration){l.pause();l.currentTime=Math.min(CP[t.dataset.c],l.duration-.05);}});
+// Refait la note depuis le squelette gardé, sans relire la vidéo
+async function renote(id){const v=vPar(id),s=await IDB.get('poses',id).catch(()=>null),R=v&&regleDe(D.exercises[v.exo]);if(!s||!v)return false;if(!R)return true;
+  const r=ANA.analyse(deballe(s),R,{cache:v.cache,vue:v.vue,w:s.w,h:s.h,coupe:v.coupe});if(r.cote!=null&&r.cote!==s.cote)await IDB.put('poses',{...s,cote:r.cote});vMaj(id,{...resume(r),ver:v.ver||null});squelRefait(id);return true;}
 // La page vidéo n'est redessinée que si elle change : le lecteur et l'analyse ne sont jamais coupés par une synchro
 let vidK='',LEC=null;
-function vidPan(e,force){const k=[pan.p,pan.id,pan.k].join('|');if(!force&&vidK===k&&e.firstChild)return;vidLec();vidK=k;e.innerHTML=pan.p==='form'?pForm():pan.p==='ana'?pAna():pRes(pan.id);if(pan.p==='res'){lecteur(pan.id);etatEnvoi();}}
+function vidPan(e,force){const k=[pan.p,pan.id,pan.k].join('|');if(!force&&vidK===k&&e.firstChild)return;vidLec();vidK=k;e.innerHTML=pan.p==='form'?pForm():pan.p==='ana'?pAna():pRes(pan.id);if(pan.p==='res'){lecteur(pan.id);etatEnvoi();coupeVu();}}
 function vidRefais(){const e=$('#pan');if(pan&&pan.t==='video'&&pan.p!=='ana'){const y=e.scrollTop;vidPan(e,true);e.scrollTop=y;}}
 function vidLec(){const l=LEC;LEC=null;if(!l)return;l.fin=true;if(l.v){try{l.v.pause();l.v.removeAttribute('src');l.v.load();}catch(e){}}if(l.url)URL.revokeObjectURL(l.url);}
-function vidFerme(){vidLec();vidK='';if(ANAL)ANAL.stop=true;}
+function vidFerme(){vidLec();CP=null;vidK='';if(ANAL)ANAL.stop=true;}
 function vidRetour(){if(pan.p==='ana'&&ANAL){confirmBox('Arrêter l\'analyse ? La vidéo reste dans la liste.','Arrêter').then(ok=>{if(ok&&ANAL)ANAL.stop=true;});return true;}return false;}
+// Passage utile : la coupe de Lucas, sinon la série trouvée avec 1,5 s de marge
+const gardeV=v=>!v?null:v.coupe?v.coupe:v.serie&&!v.manq&&!v.bord?[Math.max(0,v.serie[0]-1.5),v.serie[1]+1.5]:null;
+// Squelette dessiné sans tremblement. Pour l'œil seulement : la note lit les points d'origine.
+const doux=(s,i)=>{const p=corpsA(s,i),a=i>0&&s.t[i]-s.t[i-1]<120?corpsA(s,i-1):null,b=i+1<s.t.length&&s.t[i+1]-s.t[i]<120?corpsA(s,i+1):null;return p&&a&&b?p.map((q,k)=>[q[0]*.5+(a[k][0]+b[k][0])*.25,q[1]*.5+(a[k][1]+b[k][1])*.25,q[2]]):p;};
 // Lecture : copie du téléphone, sinon lien temporaire Dropbox. Squelette calé sur l'heure de chaque image.
 async function lecteur(id){const L=LEC={fin:false},v=vPar(id),b=$('#pan .vb'),el=L.v=b.querySelector('video'),cv=b.querySelector('canvas'),msg=b.querySelector('p');
   const f=await IDB.get('files',id).catch(()=>null);let s=await IDB.get('poses',id).catch(()=>null);if(L.fin)return;
@@ -931,10 +1009,12 @@ async function lecteur(id){const L=LEC={fin:false},v=vPar(id),b=$('#pan .vb'),el
   if(!s&&v.path)try{const r=await api('https://content.dropboxapi.com/2/files/download',{path:v.path.replace(/\.[^.]+$/,'')+'.squelette.json'});if(r&&r.ok){s=lisSquelette(await r.json());if(s)gardePoses({...s,id});}}catch(e){}
   if(L.fin)return;
   const taille=(w,h)=>{b.style.aspectRatio=w+'/'+h;b.style.width=`min(100%, ${56*w/h}vh)`;};if(s)taille(s.w,s.h);
-  el.onloadeddata=()=>{msg.textContent='';if(el.videoWidth)taille(el.videoWidth,el.videoHeight);el.play().catch(()=>{});};el.onerror=()=>{if(el.getAttribute('src')&&!L.fin)msg.textContent='Vidéo illisible sur ce téléphone';};
+  el.onloadeddata=()=>{msg.textContent='';if(el.videoWidth)taille(el.videoWidth,el.videoHeight);const B=gardeV(vPar(id));if(B&&B[0]>.3&&B[0]<el.duration-1)el.currentTime=B[0];if(!CP)el.play().catch(()=>{});};el.onerror=()=>{if(el.getAttribute('src')&&!L.fin)msg.textContent='Vidéo illisible sur ce téléphone';};
+  const bar=$('#pan .lec input'),h=$('#pan .lec span'),bp=b.querySelector('.tap'),etat=()=>b.classList.toggle('pause',el.paused);el.onplay=el.onpause=etat;etat();let av=0;
+  el.ontimeupdate=()=>{const t=el.currentTime,B=gardeV(vPar(id));if(B&&!el.paused&&av<B[1]&&t>=B[1]&&t-av<.8)el.currentTime=B[0];av=t;if(el.duration&&document.activeElement!==bar||el.paused===false)bar.value=t/el.duration*1000||0;h.textContent=mnS(t)+(el.duration<1e6?' / '+mnS(el.duration):'');};
   if(!s)return;cv.width=s.w;cv.height=s.h;const g=cv.getContext('2d'),T=s.t,R=regleDe(D.exercises[v.exo]),mal=v.rouge&&R?{seg:v.rouge.seg,R,cote:s.cote}:null;
   const trace=t=>{const ms=t*1000;let a=0,z=T.length-1;while(a<z){const m=(a+z+1)>>1;if(T[m]<=ms+1)a=m;else z=m-1;}
-    const A=corpsA(s,a),B=corpsA(s,a+1),u=B?Math.max(0,Math.min(1,(ms-T[a])/(T[a+1]-T[a]))):0;g.clearRect(0,0,s.w,s.h);squelette(g,A&&B&&T[a+1]-T[a]<200?A.map((q,k)=>[q[0]+(B[k][0]-q[0])*u,q[1]+(B[k][1]-q[1])*u,Math.min(q[2],B[k][2])]):A,s.w,s.h,mal);};
+    const A=doux(s,a),B=doux(s,a+1),u=B?Math.max(0,Math.min(1,(ms-T[a])/(T[a+1]-T[a]))):0;g.clearRect(0,0,s.w,s.h);squelette(g,A&&B&&T[a+1]-T[a]<200?A.map((q,k)=>[q[0]+(B[k][0]-q[0])*u,q[1]+(B[k][1]-q[1])*u,Math.min(q[2],B[k][2])]):A,s.w,s.h,mal);};
   if(el.requestVideoFrameCallback){const q=(_,m)=>{if(L.fin)return;trace(m.mediaTime);el.requestVideoFrameCallback(q);};el.requestVideoFrameCallback(q);}
   else{const q=()=>{if(L.fin)return;trace(el.currentTime);requestAnimationFrame(q);};q();}
 }
@@ -965,9 +1045,21 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-v]')
   else if(a==='force'){for(const j of await IDB.tous('envoi'))if(!j.suppr&&j.err==='wifi'&&(!id||j.id===id))await IDB.put('envoi',{...j,force:1,err:''});attend=0;pousse();}
   else if(!v)return;
   else if(a==='analyse'){if(!await IDB.get('files',id).catch(()=>null)){toast('Cette vidéo est sur ton autre appareil.');return;}lanceAnalyse(id);}
-  else if(a==='note'){const s=await IDB.get('poses',id).catch(()=>null);if(!s){toast('Squelette introuvable sur ce téléphone.');return;}const r=ANA.analyse(deballe(s),regleDe(D.exercises[v.exo]),{cache:v.cache,vue:v.vue,w:s.w,h:s.h});if(r.cote!=null)IDB.put('poses',{...s,cote:r.cote});vMaj(id,resume(r));vidRefais();}
+  else if(a==='note'){if(!await renote(id)){toast('Squelette introuvable sur ce téléphone.');return;}vidRefais();}
+  else if(a==='pause'){const l=LEC&&LEC.v;if(!l||!l.getAttribute('src'))return;if(l.paused)l.play().catch(()=>{});else l.pause();}
+  else if(a==='recalc'){if(ANAL){toast('Une analyse est déjà en cours.');return;}
+    if(!await IDB.get('files',id).catch(()=>null)){if(!v.path){toast('Cette vidéo est sur ton autre appareil.');return;}
+      if(!await confirmBox('La vidéo n\'est plus sur ce téléphone. La reprendre de ton Dropbox'+(v.size?' ('+Math.max(1,Math.round(v.size/1e6))+' Mo)':'')+' ?','Reprendre'))return;toast('Téléchargement en cours, reste sur cette page.');
+      let B=null;try{const r=await api('https://content.dropboxapi.com/2/files/download',{path:v.path});if(r&&r.ok)B=await r.blob();}catch(e){}if(!B||!B.size){toast('Téléchargement impossible. Réessaie avec du réseau.');return;}
+      if(!vPar(id))return;try{await IDB.put('files',{id,blob:B,envoye:Date.now()});}catch(e){toast('Pas assez de place sur le téléphone pour cette vidéo.');return;}if(!pan||pan.id!==id)return;}
+    lanceAnalyse(id);}
+  else if(a==='coupe'){const s=await IDB.get('poses',id).catch(()=>null),l=LEC&&LEC.v,dur=l&&l.duration<1e6&&l.duration||s&&s.t[s.t.length-1]/1000||0;if(!(dur>4)){toast(dur?'Vidéo trop courte pour la couper.':'Attends que la vidéo soit chargée.');return;}
+    const q=gardeV(v)||[0,dur];CP={id,dur,a:Math.max(0,Math.min(q[0],dur-3)),b:Math.min(dur,q[1])};if(CP.b-CP.a<3){CP.a=0;CP.b=dur;}if(l)l.pause();vidRefais();const e2=$('#pan .cpe');if(e2)e2.scrollIntoView({block:'center'});}
+  else if(a==='coupeok'||a==='coupenon'){const c=CP;CP=null;if(a==='coupenon'&&!v.coupe||!c){vidRefais();return;}const tout=a==='coupenon'||c.a<.3&&c.b>c.dur-.3;
+    vMaj(id,{coupe:tout?null:[Math.round(c.a*10)/10,Math.round(c.b*10)/10]});if(!await renote(id))toast('Coupe gardée. Touche Recalculer pour refaire la note.');else toast(tout?'Toute la vidéo compte.':'Coupée, note refaite.');vidRefais();}
   else if(a==='refilme')neufVideo({exo:D.exercises[v.exo]&&!D.exercises[v.exo].deleted?v.exo:undefined,type:v.type,vue:'profil',libre:'',cache:v.cache,w:v.w,wt:1});
-  else if(a==='garde'){enfile(id);toast('Vidéo gardée.');vidRefais();}
+  else if(a==='garde'){if(v.stop)vMaj(id,{stop:0});await enfile(id);etatEnvoi();}
+  else if(a==='stopenv'){await stoppe(id);vMaj(id,{stop:1});toast('Envoi annulé. La vidéo reste dans l\'app.');vidRefais();}
   else if(a==='valide'){const x=D.exercises[v.exo],w=+b.dataset.w,h=hist(v.exo,s=>s.type===v.type)[0],dr=D.draft&&D.draft.exos.find(z=>z.id===v.exo),fait=dr&&dr.sets.some(s=>s.type===v.type&&s.done);
     const date=[v.date,h?h.date:'',fait?D.draft.date:''].sort().pop();x.forme={...x.forme,[v.type]:{w,av:v.w,date,at:Date.now(),v:id}};rebuildUndone();D.pending=true;save();vidRefais();}
   else if(a==='annule'){const x=D.exercises[v.exo];x.forme={...x.forme,[v.type]:{w:null,date:v.date,at:Date.now(),v:id}};rebuildUndone();D.pending=true;save();vidRefais();}
@@ -976,32 +1068,33 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-v]')
   else if(a==='suppr'){if(!await confirmBox('Supprimer cette vidéo et sa note ?'+(v.path?'\nElle part aussi de ton Dropbox.':''),'Supprimer'))return;supprime(id);pan=pan&&pan.back||null;render();}
 });
 async function supprime(id){const v=vPar(id);if(!v)return;const p=v.path;D.videosGone=[...new Set([...(D.videosGone||[]),id])];D.videos=vTous().filter(z=>z.id!==id);D.pending=true;save();
-  const j=await IDB.get('envoi',id).catch(()=>null);await Promise.all([oublie(id),IDB.del('envoi',id)]).catch(()=>{});
+  const j=await IDB.get('envoi',id).catch(()=>null);if(j&&j.bg){await IDB.del('envoi',id).catch(()=>{});await fondStop(j);}await Promise.all([oublie(id),IDB.del('envoi',id)]).catch(()=>{});
   const ch=p||(j&&j.path);if(ch){await IDB.put('envoi',{id:'x'+id,suppr:ch}).catch(()=>{});pousse();}}
 
 // ---------- Allègement en 720p avant l'envoi ----------
 // Uniquement si le résultat est vérifié : même durée, même cadence, même sens, mêmes images. Au moindre doute, l'original part.
 const LOURD=12e6,DEBIT=4.5e6,DEBIT720=3e6;
-async function allege(blob,av){
-  if(blob.size<LOURD||!window.VideoEncoder||!window.VideoDecoder)return null;const ouverts=[];let conv=null;
+async function allege(blob,av,id,cp){
+  if(blob.size<LOURD&&!cp||!window.VideoEncoder||!window.VideoDecoder)return null;const ouverts=[];let conv=null;
   try{const M=await lecteurMB(),ouvre=b=>{const i=new M.Input({source:new M.BlobSource(b),formats:M.ALL_FORMATS});ouverts.push(i);return i;};
     const A=ouvre(blob),ta=await A.getPrimaryVideoTrack();if(!ta)return null;const dur=await A.computeDuration(),w=ta.displayWidth,h=ta.displayHeight,k=Math.min(1,720/Math.min(w,h));
-    if(!(dur>0)||blob.size*8/dur<DEBIT)return null;const W=Math.round(w*k/2)*2,H=Math.round(h*k/2)*2;
-    if(!await M.canEncodeVideo('avc',{width:W,height:H,bitrate:DEBIT720}))return null;
+    if(!(dur>0))return null;let a=0,z=dur;if(cp){a=Math.max(0,cp[0]);z=Math.min(dur,cp[1]);if(!(z-a>2)||z-a>dur-1.5){a=0;z=dur;cp=null;}}
+    const db=blob.size*8/dur,vise=Math.min(DEBIT720,Math.max(8e5,Math.round(db)));if(!cp&&(blob.size<LOURD||db<DEBIT))return null;const W=Math.round(w*k/2)*2,H=Math.round(h*k/2)*2;
+    if(!await M.canEncodeVideo('avc',{width:W,height:H,bitrate:vise}))return null;
     const cible=new M.BufferTarget(),sortie=new M.Output({format:new M.Mp4OutputFormat({fastStart:'in-memory'}),target:cible});
-    conv=await M.Conversion.init({input:A,output:sortie,showWarnings:false,video:{width:W,height:H,fit:'fill',codec:'avc',bitrate:DEBIT720,forceTranscode:true,allowRotationMetadata:false}});
+    conv=await M.Conversion.init({input:A,output:sortie,...(cp?{trim:{start:a,end:z}}:{}),showWarnings:false,video:{width:W,height:H,fit:'fill',codec:'avc',bitrate:vise,forceTranscode:true,allowRotationMetadata:false}});
     if(!conv.isValid||conv.discardedTracks.length)return null; // son ou image perdus : non
-    let der=Date.now(),coince=null;conv.onProgress=p=>{der=Date.now();av(p);};const garde=new Promise((_,ko)=>{coince=setInterval(()=>{if(Date.now()-der>60000&&!document.hidden)ko('coince');},5000);});
+    let der=Date.now(),coince=null;conv.onProgress=p=>{der=Date.now();av(p);};const garde=new Promise((_,ko)=>{coince=setInterval(()=>{if(id&&!vEnv(id)||Date.now()-der>60000&&!document.hidden)ko('coince');},1000);});
     try{await Promise.race([conv.execute(),garde]);}finally{clearInterval(coince);}
-    const B=new Blob([cible.buffer],{type:'video/mp4'});if(!(B.size>1000)||B.size>blob.size*.8)return null;
-    return await pareille(M,ouvre,A,ta,B,W,H,dur)?B:null;
+    const B=new Blob([cible.buffer],{type:'video/mp4'});if(!(B.size>1000)||B.size>blob.size*(cp?1:.8))return null;
+    return await pareille(M,ouvre,A,ta,B,W,H,z-a,a,dur)?{B,a:cp?a:0,z:cp?z:null}:null;
   }catch(e){if(conv)try{await conv.cancel();}catch(_){}return null;}finally{ouverts.forEach(i=>{try{i.dispose();}catch(_){}});}}
 // Vérifie la vidéo allégée contre l'original : durée, taille, nombre d'images, puis 8 images comparées au même instant
-async function pareille(M,ouvre,A,ta,B,W,H,dur){
+async function pareille(M,ouvre,A,ta,B,W,H,dur,dec,tout){
   const b=ouvre(B),tb=await b.getPrimaryVideoTrack();if(!tb||tb.displayWidth!==W||tb.displayHeight!==H||Math.abs(await b.computeDuration()-dur)>.15)return false;
-  const[pa,pb]=await Promise.all([ta.computePacketStats(),tb.computePacketStats()]);if(Math.abs(pa.packetCount-pb.packetCount)>Math.max(2,pa.packetCount*.03))return false;
+  const[pa,pb]=await Promise.all([ta.computePacketStats(),tb.computePacketStats()]);const nb=pa.packetCount*dur/tout;if(Math.abs(nb-pb.packetCount)>Math.max(3,nb*(dec||tout-dur>.1?.08:.03)))return false;
   const px=async(t,q)=>{const s=await new M.VideoSampleSink(t).getSample(q);if(!s)return null;const c=document.createElement('canvas');c.width=c.height=48;const g=c.getContext('2d',{willReadFrequently:true});s.draw(g,0,0,48,48);const at=s.timestamp;s.close();return{d:g.getImageData(0,0,48,48).data,at};};
-  for(let i=0;i<8;i++){const q=dur*(i+.5)/8,x=await px(ta,q),y=await px(tb,q);if(!x||!y||Math.abs(x.at-y.at)>.05)return false;let e=0;for(let j=0;j<x.d.length;j+=4)e+=Math.abs(x.d[j]-y.d[j])+Math.abs(x.d[j+1]-y.d[j+1])+Math.abs(x.d[j+2]-y.d[j+2]);if(e/(48*48*3)>9)return false;}
+  for(let i=0;i<8;i++){const q=dur*(i+.5)/8,x=await px(ta,q+dec),y=await px(tb,q);if(!x||!y||Math.abs(x.at-dec-y.at)>.05)return false;let e=0;for(let j=0;j<x.d.length;j+=4)e+=Math.abs(x.d[j]-y.d[j])+Math.abs(x.d[j+1]-y.d[j+1])+Math.abs(x.d[j+2]-y.d[j+2]);if(e/(48*48*3)>9)return false;}
   return true;}
 
 // ---------- Envoi sur Dropbox, par morceaux, avec reprise ----------
@@ -1011,21 +1104,28 @@ const propre=t=>String(t).replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/g,' ').replac
 // Un dossier par mouvement : celui déjà utilisé pour cet exo, même s'il a changé de nom depuis
 function cheminDe(v){const o=vTous().find(z=>z.exo===v.exo&&z.path);const dos=o?o.path.slice(0,o.path.lastIndexOf('/')):'/Videos/'+propre(nomV(v));
   return`${dos}/${v.date} ${v.h||''} ${(TYPES[v.type]||'back off').toLowerCase()}${v.w>0?' '+fmt(v.w)+' kg':''} ${v.id.slice(-6)}.${v.ext}`.replace(/ +/g,' ');}
-async function enfile(id){const v=vPar(id);if(!v||v.path)return;try{if(!await IDB.get('envoi',id))await IDB.put('envoi',{id,path:cheminDe(v),off:0,sid:null,at:Date.now()});}catch(e){}pousse();}
-let POUS=false,PROG=null,HP=0,attend=0;
-async function etatEnvoi(){const el=$('#venv');if(!el)return;let L=[];try{L=(await IDB.tous('envoi')).filter(j=>!j.suppr&&!j.photo);}catch(e){}const id=pan&&pan.t==='video'?pan.id:null;if(!el.isConnected)return;
-  if(id){const v=vPar(id),j=L.find(q=>q.id===id);if(!j){el.innerHTML=v&&v.path?`<p class="muted">Dans ton Dropbox : ${esc(v.path.split('/').slice(1,-1).join(' / '))}</p>`:'';return;}L=[j];}
-  if(!L.length){el.innerHTML='';return;}const p=PROG&&(!id||PROG.id===id)?PROG.p:L[0].size?L[0].off/L[0].size:0;
-  const etat=!DBX.tok()?'Dropbox pas connecté':L.some(j=>j.err==='plein')?'Dropbox plein':!navigator.onLine?'Attend le réseau':!PROG&&L.some(j=>j.err==='wifi')?'Attend le Wi-Fi':PROG&&PROG.prep&&(!id||PROG.id===id)?'Allègement':PROG&&(!id||PROG.id===id)?Math.round(p*100)+' %':'En attente';
-  el.innerHTML=`<div class="env"><span>Envoi${L.length>1?' ('+L.length+')':''}</span><i style="--p:${Math.round(p*100)}%"></i><span>${etat}</span></div>${etat==='Attend le Wi-Fi'?'<button class="btn2" data-v="force" style="margin-bottom:12px">Envoyer quand même</button>':''}`;}
+const STOP=new Set(),vEnv=id=>!!vPar(id)&&!STOP.has(id);
+const finieLe=date=>D.sessions.some(s=>s.date===date)&&!(D.draft&&D.draft.date===date&&lancee(D.draft));
+// « Terminer la séance » : toutes les vidéos du jour pas encore parties, refusées comprises, sauf celles que Lucas a annulées
+function envoieSeance(date){const L=vTous().filter(v=>v.date===date&&!v.path&&!v.stop).map(v=>v.id);return{n:L.length,ids:L,va:async()=>{for(const id of L)await enfile(id);}};}
+// Annule un envoi : la vidéo, son squelette et sa note restent dans l'app, rien ne reste sur Dropbox
+async function stoppe(id){STOP.add(id);const j=await IDB.get('envoi',id).catch(()=>null);if(!j)return;await IDB.del('envoi',id).catch(()=>{});if(j.bg)await fondStop(j);const v=vPar(id);if(v&&!v.path)await IDB.put('envoi',{id:'x'+id,suppr:j.path}).catch(()=>{});tard(500);etatEnvoi();}
+async function enfile(id){const v=vPar(id);if(!v||v.path)return;STOP.delete(id);try{await IDB.del('envoi','x'+id);if(!await IDB.get('envoi',id))await IDB.put('envoi',{id,path:cheminDe(v),off:0,sid:null,at:Date.now()});}catch(e){}pousse();}
+let POUS=false,ENCORE=false,PROG=null,HP=0,attend=0,HF=0;
+async function etatEnvoi(){const el=$('#pan #venv')||$('#venv');if(!el)return;let L=[];try{L=(await IDB.tous('envoi')).filter(j=>!j.suppr&&!j.photo&&!j.squel);}catch(e){}const id=pan&&pan.t==='video'?pan.id:null;if(!el.isConnected)return;
+  if(id){const v=vPar(id),j=L.find(q=>q.id===id);if(!j){const f=v&&!v.path&&await IDB.get('files',id).catch(()=>null);if(!el.isConnected)return;el.innerHTML=f?'<button class="btn vide" data-v="garde">Envoyer la vidéo</button>':v&&v.path?`<p class="muted">Dans ton Dropbox : ${esc(v.path.split('/').slice(1,-1).join(' / '))}</p>`:'';return;}L=[j];}
+  if(!L.length){el.innerHTML='';return;}let p=PROG&&(!id||PROG.id===id)?PROG.p:L[0].size?L[0].off/L[0].size:0,fond=false;
+  if(!(PROG&&(!id||PROG.id===id))){const B=L.filter(j=>j.bg);if(B.length){let k=0,n=0;for(const j of B){const q=await fondVu(j);n+=j.size||0;k+=q&&!q.result?q.uploaded||0:j.size||0;}p=n?Math.min(1,k/n):0;fond=B.length===L.length;clearTimeout(HF);HF=setTimeout(etatEnvoi,2000);if(!el.isConnected)return;}}
+  const etat=!DBX.tok()?'Dropbox pas connecté':L.some(j=>j.err==='plein')?'Dropbox plein':!navigator.onLine?'Attend le réseau':!PROG&&L.some(j=>j.err==='wifi')?'Attend le Wi-Fi':fond?Math.round(p*100)+' %':PROG&&PROG.prep&&(!id||PROG.id===id)?'Allègement':PROG&&(!id||PROG.id===id)?Math.round(p*100)+' %':'En attente';
+  el.innerHTML=`<div class="env"><span>Envoi${L.length>1?' ('+L.length+')':''}</span><i style="--p:${Math.round(p*100)}%"></i><span>${etat}</span></div>${fond?'<p class="muted">Tu peux fermer l\'app, l\'envoi continue.</p>':etat==='Allègement'?'<p class="muted">Garde l\'app ouverte pendant l\'allègement.</p>':''}${etat==='Attend le Wi-Fi'?'<p class="muted">Rouvre l\'app en Wi-Fi : ça partira tout seul.</p><button class="btn2" data-v="force" style="margin-bottom:12px">Envoyer quand même</button>':''}${id?'<button class="btn vide" data-v="stopenv">Annuler l\'envoi</button>':''}`;}
 const tard=ms=>{clearTimeout(HP);HP=setTimeout(pousse,ms);};
 async function pousse(){
-  if(POUS||ANAL)return;if(!DBX.tok()||!navigator.onLine||Date.now()<attend){etatEnvoi();return;}POUS=true;
+  if(POUS){ENCORE=true;return;}if(ANAL)return;if(!DBX.tok()||!navigator.onLine||Date.now()<attend){if(Date.now()<attend)tard(attend-Date.now()+100);etatEnvoi();return;}ENCORE=false;POUS=true;
   const va=async()=>{let L=(await IDB.tous('envoi')).sort((a,b)=>(a.at||0)-(b.at||0));
-    for(const j of L){if(j.suppr){await efface(j);continue;}if(j.photo){await envoiePhoto(j);continue;}if(!vPar(j.id)){await IDB.del('envoi',j.id);continue;}await envoie(j);}await menage();};
+    for(const j of L){if(j.suppr){await efface(j);continue;}if(j.photo){await envoiePhoto(j);continue;}if(j.squel){const v=vPar(j.squel);if(v&&v.path)await squeletteEnvoi(j.squel,v.path);const n=await IDB.get('envoi',j.id);if(!n||n.at===j.at)await IDB.del('envoi',j.id);continue;}if(!vPar(j.id)){await IDB.del('envoi',j.id);continue;}await envoie(j);}await menage();};
   try{if(navigator.locks)await navigator.locks.request('muscu-video',{ifAvailable:true},l=>l?va():null);else await va();}
   catch(e){attend=Date.now()+(e&&e.dans||15000);tard((e&&e.dans||15000)+100);}
-  POUS=false;PROG=null;etatEnvoi();
+  POUS=false;PROG=null;etatEnvoi();if(ENCORE)tard(Math.max(300,attend-Date.now()+100)); // demandé pendant l'envoi (annulation, nouvelle vidéo) : on repasse
 }
 async function efface(j){for(const p of[j.suppr,j.suppr.replace(/\.[^.]+$/,'')+'.squelette.json']){const r=await rpc('files/delete_v2',{path:p});if(!r||!r.ok&&r.status!==409)throw{dans:60000};}await IDB.del('envoi',j.id);}
 const appel=(route,arg,body)=>{const c=new AbortController(),h=setTimeout(()=>c.abort(),180000);return api('https://content.dropboxapi.com/2/files/'+route,arg,body,{signal:c.signal}).finally(()=>clearTimeout(h));};
@@ -1033,17 +1133,53 @@ async function erreur(r){if(!r)throw{dans:60000};if(r.status===429||r.status>=50
 // Le fichier complet est-il déjà là ? (réponse perdue au dernier moment : on ne renvoie pas 100 Mo)
 async function dejaLa(path,size){const a=await access();if(!a)return false;const r=await fetch('https://content.dropboxapi.com/2/files/download',{method:'POST',headers:{Authorization:'Bearer '+a,'Dropbox-API-Arg':ascii(JSON.stringify({path})),Range:'bytes=0-0'}});
   let n=0;try{n=JSON.parse(r.headers.get('Dropbox-API-Result')).size;}catch(e){n=+((r.headers.get('Content-Range')||'').split('/')[1])||0;}try{if(r.body)await r.body.cancel();}catch(e){}if(r.status===429||r.status>=500)throw{dans:20000};return r.ok&&n===size;}
+// Envoi confié au navigateur (Background Fetch) : il continue app fermée, avec une notification. Au moindre souci, l'envoi par morceaux ci-dessous reprend.
+const MORCEAU=32*1024*1024,FIGE=3*36e5; // 32 Mo = multiple de 4 Mo, demandé par Dropbox
+const fondReg=async()=>{try{const g=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration();return g&&g.active&&g.backgroundFetch?g:null;}catch(e){return null;}};
+const fondVu=async j=>{const g=j&&j.bg&&await fondReg();try{return g&&await g.backgroundFetch.get(j.bg.id)||null;}catch(e){return null;}};
+// Dropbox et le navigateur refusent les en-têtes spéciaux ici : jeton et réglages passent dans l'adresse (méthode de la doc Dropbox)
+const fondReq=(route,arg,body,a)=>new Request('https://content.dropboxapi.com/2/files/'+route+'?'+new URLSearchParams({authorization:'Bearer '+a,arg:ascii(JSON.stringify(arg)),reject_cors_preflight:'true'}),{method:'POST',body,headers:{'Content-Type':'text/plain; charset=dropbox-cors-hack'}});
+async function squeletteEnvoi(id,chemin){const s=await IDB.get('poses',id);if(!s)return;const r=await appel('upload',{path:chemin.replace(/\.[^.]+$/,'')+'.squelette.json',mode:'overwrite',mute:true},new Blob([ecritSquelette(s)]));if(!r||!r.ok)throw{dans:30000};}
+async function fondLance(j,b){
+  const g=await fondReg();if(!g||j.nobg||j.sid)return false;const v=vPar(j.id),n=b.size,id='v'+j.id+'-'+Date.now(),commit={path:j.path,mode:'overwrite',autorename:false,mute:true};
+  try{const t=DBX.tok();if(t&&t.exp-Date.now()<3*36e5){t.exp=0;DBX.set(t);}const a=await access();if(!a)return false; // jeton neuf : il doit tenir tout l'envoi
+    await squeletteEnvoi(j.id,j.path);let L=[],sid=null;
+    if(n<=MORCEAU)L=[fondReq('upload',commit,b,a)];
+    else{const r=await appel('upload_session/start',{close:false,session_type:'concurrent'},new Blob([]));if(!r||!r.ok)return false;sid=(await r.json()).session_id;
+      for(let o=0;o<n;o+=MORCEAU)L.push(fondReq('upload_session/append_v2',{cursor:{session_id:sid,offset:o},close:o+MORCEAU>=n},b.slice(o,o+MORCEAU),a));}
+    if(!vEnv(j.id))return true;
+    // noté avant de lancer : si l'app se ferme juste après, on sait quoi attendre
+    j.bg={id,at:Date.now(),fin:sid?{cursor:{session_id:sid,offset:n},commit}:null};j.bgr=null;await IDB.put('envoi',j);
+    await g.backgroundFetch.fetch(id,L,{title:'Vidéo '+nomV(v)+' vers Dropbox',icons:[{src:'icon-192.png',sizes:'192x192',type:'image/png'}],uploadTotal:n});
+    if(!vEnv(j.id)){await fondStop(j);return true;}return true;
+  }catch(e){j.bg=null;j.nobg=1;if(vEnv(j.id))await IDB.put('envoi',j);return false;}}
+async function fondStop(j){const q=await fondVu(j);try{if(q)await q.abort();}catch(e){}}
+// Où en est l'envoi confié : 'attend', 'fini', 'annule' ou 'rate'
+async function fondEtat(j){
+  const q=await fondVu(j);if(q&&!q.result){const k=q.uploaded||0;if(k!==j.bg.k){j.bg.k=k;j.bg.vu=Date.now();await IDB.put('envoi',j);}
+    if(navigator.onLine&&Date.now()-(j.bg.vu||j.bg.at)>FIGE){const z={...j};j.bg=null;j.nobg=1;await IDB.put('envoi',j);await fondStop(z);return'rate';}return'attend';}
+  j=Object.assign(j,await IDB.get('envoi',j.id)); // le service worker vient peut-être d'écrire
+  if(j.bgr==='annule')return'annule';if(await dejaLa(j.path,j.size))return'fini';
+  if(q&&q.result&&!j.bgr&&Date.now()-j.bg.at<6e5)return'attend';
+  if(j.bg.fin&&(j.bgr==='recu'||j.bgr==='ok')){const r=await appel('upload_session/finish',j.bg.fin,new Blob([]));if(r&&r.ok)return'fini';if(!r||r.status===429||r.status>=500)throw{dans:20000};if(await dejaLa(j.path,j.size))return'fini';}
+  return'rate';}
 const GROS4G=30e6,en4G=()=>!!(navigator.connection&&navigator.connection.type==='cellular');
 async function envoie(j){
   const id=j.id;let f=await IDB.get('files',id);if(!f){await IDB.del('envoi',id);return;}
   // un seul essai d'allègement, noté avant de commencer : si le téléphone ferme l'app en route, l'original part la fois d'après
-  if(!j.sid&&!j.leger&&f.blob.size>=LOURD){j.leger=1;await IDB.put('envoi',j);let B=null;PROG={id,p:0,prep:1};etatEnvoi();
-    try{await chargeMB();B=await allege(f.blob,p=>{PROG={id,p,prep:1};etatEnvoi();});}catch(e){}
-    if(B&&vPar(id)){f={...f,blob:B};await IDB.put('files',f);vMaj(id,{ext:'mp4',size:B.size});j.path=cheminDe(vPar(id));await IDB.put('envoi',j);}}
-  if(!vPar(id))return;
-  if(en4G()&&f.blob.size>GROS4G&&!j.force){j.err='wifi';await IDB.put('envoi',j);return;}
+  const cp=j.sid||j.bg||j.leger?null:gardeV(vPar(id));
+  if(!j.sid&&!j.bg&&!j.leger&&(f.blob.size>=LOURD||cp&&f.blob.size>2e6)){j.leger=1;await IDB.put('envoi',j);let B=null;PROG={id,p:0,prep:1};etatEnvoi();
+    try{await chargeMB();B=await allege(f.blob,p=>{PROG={id,p,prep:1};etatEnvoi();},id,cp);}catch(e){}
+    if(B&&vEnv(id)){const v=vPar(id),d=B.a,z=B.z,b=x=>x==null?x:Math.max(0,Math.round((x-d)*10)/10);let s=null;f={...f,blob:B.B};
+      // vidéo coupée : squelette et heures suivent, tout repart de zéro au même endroit
+      if(z!=null){s=await IDB.get('poses',id);s=s&&coupePoses(s,d,z);}
+      await IDB.deux(f,s);vMaj(id,{ext:'mp4',size:B.B.size,...(z!=null?{t:b(v.t),tmanq:b(v.tmanq),serie:v.serie?v.serie.map(b):null,coupe:null}:{})});if(pan&&pan.t==='video'&&pan.id===id&&pan.p==='res'){CP=null;vidRefais();}j.path=cheminDe(vPar(id));await IDB.put('envoi',j);}}
+  if(!vEnv(id))return;
+  if(!j.bg&&en4G()&&f.blob.size>GROS4G&&!j.force){j.err='wifi';await IDB.put('envoi',j);return;}
   if(j.err==='wifi')j.err='';
-  const b=f.blob,n=j.size=b.size,vit=()=>!!vPar(id);let chemin=null,tours=0;
+  const b=f.blob,n=j.size=b.size,vit=()=>vEnv(id);let chemin=null,tours=0;
+  if(j.bg){const e=await fondEtat(j);if(e==='attend')return;if(!vit())return;if(e==='annule'){await stoppe(id);vMaj(id,{stop:1});vidRefais();toast('Envoi annulé. La vidéo reste dans l\'app.');return;}if(e==='fini')chemin=j.path;else{j.bg=null;j.bgr=null;j.nobg=1;await IDB.put('envoi',j);}}
+  if(!chemin&&await fondLance(j,b))return;
   const pose=async()=>{if(vit())await IDB.put('envoi',j);PROG={id,p:j.off/n};etatEnvoi();};
   if(j.fini&&await dejaLa(j.path,n))chemin=j.path;
   while(!chemin){
@@ -1060,7 +1196,7 @@ async function envoie(j){
     await pose();throw{dans:3e5};}
   if(!vit()){await IDB.put('envoi',{id:'x'+id,suppr:chemin});return;}
   if(vPar(id).path!==chemin)vMaj(id,{path:chemin});
-  const s=await IDB.get('poses',id);if(s){const r=await appel('upload',{path:chemin.replace(/\.[^.]+$/,'')+'.squelette.json',mode:'overwrite',mute:true},new Blob([ecritSquelette(s)]));if(!r||!r.ok)throw{dans:30000};}
+  await squeletteEnvoi(id,chemin);
   await IDB.put('files',{...f,envoye:Date.now()});await IDB.del('envoi',id);
 }
 // Les vidéos envoyées quittent le téléphone, sauf les dernières ; aucune vidéo pas encore envoyée n'est touchée
@@ -1069,6 +1205,7 @@ async function menage(){const ici=new Set(await IDB.cles('files')),parti=new Set
   const L=vTous().filter(v=>v.path).sort((a,b)=>a.id<b.id?1:-1).slice(GARDE).filter(v=>ici.has(v.id));for(const v of L){const f=await IDB.get('files',v.id);if(f&&f.envoye&&!(pan&&pan.id===v.id))await IDB.del('files',v.id);}}
 const ecritSquelette=s=>{const u=new Uint8Array(s.P.buffer,s.P.byteOffset,s.P.byteLength);let t='';for(let i=0;i<u.length;i+=8192)t+=String.fromCharCode(...u.subarray(i,i+8192));return JSON.stringify({v:1,w:s.w,h:s.h,cote:s.cote,t:s.t,lum:s.lum,img:s.img,P:btoa(t)});};
 function lisSquelette(j){try{const b=atob(j.P),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);const P=new Int16Array(u.buffer);if(!Array.isArray(j.t)||P.length!==j.t.length*99)return null;return{w:j.w,h:j.h,cote:j.cote,t:j.t,lum:j.lum,img:/^data:image\/jpeg;base64,[A-Za-z0-9+/=]*$/.test(j.img)?j.img:'',P};}catch(e){return null;}}
+if(navigator.serviceWorker)navigator.serviceWorker.addEventListener('message',e=>{if(e.data==='envoi'){attend=0;pousse();}});
 addEventListener('online',()=>{attend=0;pousse();});addEventListener('offline',()=>etatEnvoi());if(navigator.connection&&navigator.connection.addEventListener)navigator.connection.addEventListener('change',()=>{attend=0;pousse();});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)pousse();});setInterval(pousse,60000);setTimeout(pousse,3000);
 </script>
@@ -1461,7 +1598,8 @@ function finish(quiet,force){
     exos:d.exos.map(e=>({id:e.id,name:D.exercises[e.id].name,sets:e.sets.map(x=>({...x}))}))};noteBonus(s);
   D.sessions.push(s);trie();
   D.draft=null;openX=undefined;doneDay=d.day;D.pending=true;save();
-  if(!quiet){render();sync();toast('Séance enregistrée.','Annuler',()=>{const k=D.sessions.indexOf(s);if(k>=0){bury(s);D.sessions.splice(k,1);}D.draft=d;D.pending=true;save();render();sync();});}
+  if(!quiet){let E={n:0,ids:[]};try{E=envoieSeance(d.date);}catch(e){}if(E.n){tab='video';setTimeout(()=>E.va().catch(()=>{}));}
+    render();sync();toast('Séance enregistrée.'+(E.n?` ${E.n} vidéo${E.n>1?'s':''} à envoyer.`:''),'Annuler',()=>{if(E.n)tab='seance';E.ids.forEach(id=>stoppe(id));const k=D.sessions.indexOf(s);if(k>=0){bury(s);D.sessions.splice(k,1);}D.draft=d;D.pending=true;save();render();sync();});}
 }
 // À l'ouverture : retour au jour actuel, sauf séance en cours.
 // Séance commencée la veille : gardée si tu as coché il y a moins de 3 h (séance à cheval sur minuit), sinon enregistrée.
