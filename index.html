@@ -190,6 +190,7 @@ input::placeholder{color:#8a8a8a}
 #dlg .bon input{margin:0;text-align:center;width:68px;padding:8px}
 @media (max-width:379px){.stp{grid-template-columns:34px 1fr 34px}.stp input{font-size:20px}.chk{width:58px}.sr{gap:6px}}
 @media (prefers-reduced-motion:reduce){#sheet{transition:none}}
+.duo.fmt{margin-top:4px}.duo.fmt .on{background:#000;color:#fff}
 </style>
 </head>
 <body>
@@ -304,16 +305,25 @@ function melange(cotes,liste){
 function loadsOf(x){const L=loadsVrai(x);return x.rond?[...new Set(L.map(Math.floor))].filter(v=>v>0):L;}
 // Poids réel derrière un poids affiché sans virgule
 const vrai=(w,x)=>x.rond?loadsVrai(x).find(v=>Math.floor(v)===w)??w:w;
-function loadsVrai(x){x=rootOf(x);const c=x.loadMode==='disques'?2:x.loadMode==='disque1'?1:0;
+function loadsVrai(x){const sb=x.sansBonus;x=rootOf(x);const c=x.loadMode==='disques'?2:x.loadMode==='disque1'?1:0;
   // petits disques (moins de 2,5 kg) : un seul par côté, et aucun à partir de 100 kg
   if(c)return[...combos(c,x)].map(([v,l])=>[r2(v*c+(x.bar||0)),l.filter(k=>k<2.5).length]).filter(([v,n])=>v>0&&n<=(v>=100?0:1)).map(q=>q[0]).sort((a,b)=>a-b);
   if(x.loadMode==='halteres')return[...new Set((D.haltères||[]).map(h=>h.kg))].sort((a,b)=>a-b);
-  return x.stack&&x.stack.length?pileLoads(x):x.loads||[];}
+  return x.stack&&x.stack.length?sb?[...x.stack].sort((a,b)=>a-b):pileLoads(x):x.loads||[];}
 // Pile : les petits poids s'ajoutent sur une plaque seulement tant qu'on n'atteint pas la plaque suivante (47, 49,5, 52, 54,5, 57)
 function pileLoads(x){const S=[...x.stack].sort((a,b)=>a-b),A=x.addons||[];
   return S.flatMap((v,i)=>{const L=[v];let t=v;for(const a of A){t=r2(t+a);if(i<S.length-1&&t>=S[i+1])break;L.push(t);}return L;});}
+// Pile avec petits poids bonus : plaque choisie et bonus ajoutés pour un poids. null = pas une pile à bonus, p null = poids introuvable sur la pile
+function pileDe(w,x){if(!x||!(w>0))return null;w=vrai(w,x);x=rootOf(x);const S=[...(x.stack||[])].sort((a,b)=>a-b),A=x.addons||[];
+  if(!S.length||!A.length||x.loadMode&&x.loadMode!=='own')return null;
+  if(S.includes(w))return{p:w,n:0,kg:0};
+  const p=S.filter(v=>v<w).pop();let k=0;if(p!=null&&pileLoads(x).includes(w))for(let i=0;i<A.length;i++){k=r2(k+A[i]);if(r2(p+k)===w)return{p,n:i+1,kg:k};}
+  return{p:null,n:0,kg:0};}
+function bonusTxt(w,x){const b=pileDe(w,x);return!b?'':b.p==null?'Poids introuvable sur ta pile':b.n?`Plaque ${fmt(b.p)} + ${b.n>1?b.n+' bonus de '+fmt(b.kg/b.n):'bonus '+fmt(b.kg)}`:'';}
+// Gardé dans chaque série enregistrée : on sait plus tard si un poids venait d'un bonus
+function noteBonus(S){S.exos.forEach(e=>e.sets.forEach(s=>{const b=s.done?pileDe(s.weight,D.exercises[e.id]):null;delete s.plaque;delete s.bonus;if(b&&b.p!=null){s.plaque=b.p;s.bonus=b.kg;}}));}
 // Disques à mettre pour un poids donné
-function platesTxt(w,x){if(!x)return'';w=vrai(w,x);x=rootOf(x);
+function platesTxt(w,x){if(!x)return'';const bt=bonusTxt(w,x);if(bt)return bt;w=vrai(w,x);x=rootOf(x);
   const c=x.loadMode==='disques'?2:x.loadMode==='disque1'?1:0;if(!c||!(w>0)||!(x.disques||D.disques||[]).length)return'';
   const v=r2(w-(x.bar||0));if(v===0)return'Barre seule';const l=combos(c,x).get(r2(v/c));
   if(!l)return'Pas possible avec tes disques';return l.map(fmt).join(' + ')+(c===2?' par côté':'');}
@@ -409,7 +419,7 @@ function nextBonus(h,target,x){
     const c=A.filter(v=>v<=w*1.07&&ok(v)).pop()??(A.length&&(p.feel==='leger'||RF(G/A[0])>=target-1)?A[0]:w);return{w:c,r:c===w?Math.max(target,plus):target};}
   return{w,r:target};
 }
-const POURQUOI={neuf:'Jamais fait : on part de ton poids de départ.',garde:'Même poids, tu es dans ta fourchette.',haut:'Haut de ta fourchette atteint : le poids monte.',repris:'Tu as déjà tenu ce poids : tu y retournes.',vite:'Tu progresses vite : le poids monte plus.',bas:'C\'était trop dur : le poids baisse.',
+const POURQUOI={fneuf:'Un seul poids pour toutes tes séries.',bloque:'Haut de ta fourchette atteint : à toi de décider si tu montes.',neuf:'Jamais fait : on part de ton poids de départ.',garde:'Même poids, tu es dans ta fourchette.',haut:'Haut de ta fourchette atteint : le poids monte.',repris:'Tu as déjà tenu ce poids : tu y retournes.',vite:'Tu progresses vite : le poids monte plus.',bas:'C\'était trop dur : le poids baisse.',
   saut:'La charge suivante est trop lourde pour l\'instant : gagne des reps d\'abord.',materiel:'Matériel changé : poids le plus proche possible.',pause:'Retour après une pause : on reprend doucement.',suit:'Le top set a baissé, le back off aussi.',encore:'Un peu court la dernière fois : on retente le même poids.',max:'Tu es au bout de ta liste de charges.',liste:'Choisis le matériel pour que le poids puisse monter.',top:'Même poids : il ne doit pas rattraper ton top set.'};
 // reps = ce que Lucas tape (vide au départ), target = l'objectif affiché en gris, wt = poids tapé par lui
 const mk=(type,s,sid)=>({type,sid:sid||type,weight:s.w,reps:null,target:s.r,w0:s.w,t0:s.r,done:false,feel:'',stuck:s.stuck?1:0,why:s.why||''});
@@ -421,11 +431,40 @@ function butPour(id,type,w,day){
   const m=h.find(s=>s.weight===w&&s.reps>0);
   return G?Math.max(clamp(Math.floor(RF(G/w)+.2),1,x[k][1]),m&&m.feel!=='lourd'&&jours(m.date)<=42?m.reps:0):null;}
 function majBut(s,id,avant){
+  s.suit=0;majUn(s,id,avant);
+  // back offs et poids unique : les séries suivantes pas encore touchées prennent le même poids
+  if(editing||!(s.weight>0)||s.type!=='back'&&s.type!=='fixe')return;
+  const e=D.draft.exos.find(e=>e.sets.includes(s));if(!e)return;
+  e.sets.slice(e.sets.indexOf(s)+1).forEach(z=>{if(z.type!==s.type||z.done||z.reps!=null||z.wt&&!z.suit)return;const av=z.weight;z.weight=s.weight;z.wt=z.suit=1;majUn(z,id,av);});}
+function majUn(s,id,avant){
   if(editing||s.target==null||s.type==='extra')return;
   if(s.w0===undefined){s.w0=avant;s.t0=s.target;}
-  s.target=s.weight===s.w0?s.t0:butPour(id,s.type,s.weight,D.draft.day)??s.target;
+  s.target=s.weight===s.w0?s.t0:s.type==='fixe'?s.weight>0&&s.w0>0?clamp(Math.floor(RF(s.w0*FR(s.t0)/s.weight)+.2),1,(D.exercises[id].fixe||{reps:[1,50]}).reps[1]):s.t0:butPour(id,s.type,s.weight,D.draft.day)??s.target;
   if(s.weight>0&&s.weight<s.w0&&s.t0!=null)s.target=Math.max(s.target,s.t0);} // plus léger : jamais moins de reps que prévu au départ
+// ---- Poids unique (x.fixe) : n séries identiques, ni top set ni back off. reps = fourchette, w = poids de départ, bloque = ne monte jamais tout seul.
+// Le poids monte quand TOUTES les séries sont en haut de la fourchette et que la charge suivante est tenable (2 reps sous le minimum tolérées) ;
+// si elle est trop loin, on gagne des reps d'abord. Il baisse si au moins la moitié des séries est trop lourde ou 3 reps sous le minimum.
+const montable=(w,u,min)=>{for(let r=1;r<=60;r++)if(RF(w*FR(r)/u)>=min-2)return r;return 61;}; // reps à faire à w pour tenir u
+function nextFixe(id,x){
+  const{n,reps:[min,max],w:w0,bloque}=x.fixe,V=loadsOf(x),mets=(w,f,why,stuck)=>Array.from({length:n},(_,i)=>({w,r:f(i),why,stuck}));
+  const cran=w=>w==null||!V.length||V.includes(w)?w:V.reduce((a,v)=>Math.abs(v-w)<Math.abs(a-w)?v:a);
+  const der=ok=>{for(let i=D.sessions.length-1;i>=0;i--){const e=D.sessions[i].exos.find(z=>z.id===id),L=e?e.sets.filter(s=>ok(s)&&s.done&&s.weight!=null&&s.reps>0):[];if(L.length)return[L,D.sessions[i].date];}return[null,''];};
+  const at=(s,v)=>clamp(Math.floor(RF(force(s)/v)+.2),min,max),pire=L=>L.reduce((a,s)=>s.reps<a.reps?s:a);
+  const[S,dt]=der(s=>s.type==='fixe');
+  if(!S){ // premier passage : reps déjà faites à ce poids, sinon estimées d'après la dernière séance
+    const w=cran(w0??null),[A]=w>0?der(s=>s.weight===w):[null],[B]=w>0?der(s=>s.weight>0):[null],r=A?clamp(pire(A).reps,min,max):B?at(pire(B),w):min;return mets(w,()=>r,'fneuf');}
+  const p=S[S.length-1].weight,w=cran(p),L=S.filter(s=>s.weight===p),up=V.find(v=>v>w+1e-9),dn=[...V].reverse().find(v=>v<w-1e-9),bas=pire(L),g=i=>L[i]||L[L.length-1];
+  const lourd=L.filter(s=>s.feel==='lourd'||s.reps<min-2).length,leger=L.length>=n&&L.every(s=>s.feel==='leger'),plein=L.length>=n&&L.every(s=>s.reps>=max&&s.feel!=='lourd');
+  if(w!==p)return mets(w,()=>w>0?at(bas,w):min,'materiel');
+  if(jours(dt)>21)return mets(w,i=>clamp(g(i).reps,min,max),'pause');
+  if(lourd*2>=L.length&&dn!=null&&w>0)return mets(dn,()=>at(bas,dn),'bas');
+  if(bloque&&plein)return mets(w,()=>max,'bloque');
+  if(!bloque&&(plein||leger)&&up!=null&&w>0&&RF(force(bas)/up)>=min-2)return mets(up,()=>clamp(Math.floor(RF(force(bas)/up)+.2),min-2>0?min-2:1,max),'haut');
+  if(plein)return mets(w,i=>g(i).reps+1,up!=null?'saut':V.length?'max':'liste',V.length&&up==null);
+  return mets(w,i=>g(i).reps>=max?bloque?max:g(i).reps:g(i).reps+(g(i).feel==='lourd'?0:1),'garde');
+}
 function buildExo(id,day){
+  if(D.exercises[id].fixe)return{id,sets:nextFixe(id,D.exercises[id]).map((o,i)=>mk('fixe',o,'f'+(i+1)))};
   if(day==null)day=D.draft?D.draft.day:new Date().getDay();
   const x=D.exercises[id],b=x.base||{},ht=hist(id,s=>s.type==='top',day),hb=hist(id,s=>s.type==='back',day);
   const top=next(ht,x.top,x,b.top);let back=next(hb,x.back,x,b.back);
@@ -438,11 +477,16 @@ function buildExo(id,day){
   if(lb!=null&&lt!=null&&top.w!=null&&lb<lt&&back.w>lb&&(back.w>top.w||back.w===top.w&&hb[0].reps<x.back[1]+5))back={w:lb,r:Math.max(x.back[0],hb[1]&&hb[1].weight===lb&&hb[1].reps>=hb[0].reps?hb[0].reps+1:hb[0].reps),why:'top'};
   // le top set a baissé : le back off passe dessous aussi
   if(top.w>0&&back.w>top.w&&!(lb>lt&&(hb[0].w0==null||hb[0].w0!==hb[0].weight))){const c=V.filter(v=>v<=top.w+1e-9).pop();if(c!=null)back={w:c,r:hb[0]?clamp(Math.floor(RF(force(hb[0])/c)+.2),x.back[0],x.back[1]):back.r,why:'suit'};}
-  const iB=x.slots.findIndex(z=>z.k==='back');
+  // « sans poids bonus » : tout poids à bonus est ramené à la plaque en dessous
+  const pl=o=>{if(!x.sansBonus||!V.length||!(o.w>0)||V.includes(o.w))return o;const w=V.filter(v=>v<o.w).pop()??V[0];return{...o,w,stuck:0,why:'materiel',r:o.r>0?Math.max(1,Math.floor(RF(o.w*FR(o.r)/w)+.2)):o.r};};
+  Object.assign(top,pl(top));back=pl(back);
+  const iB=x.slots.findIndex(z=>z.k==='back');let nb=0;
   return{id,sets:x.slots.map((sl,i)=>{
     if(sl.k==='top')return mk('top',top);
-    if(sl.k==='back')return mk('back',back);
-    const p=hist(id,s=>s.sid===sl.id,day);return mk('extra',p.length?nextBonus(p,sl.target,x):{w:sl.base??(iB>=0&&i>iB?back.w:top.w),r:sl.target},sl.id);
+    if(sl.k==='back'){if(!nb++)return mk('back',back);
+      // back offs suivants : même poids que le premier, chacun vise une rep de plus que sa dernière fois, jamais plus que le premier
+      const sid='back'+nb,p=hist(id,s=>s.sid===sid)[0];return mk('back',{...back,r:p&&p.weight===back.w&&p.reps>0&&back.r!=null?Math.min(back.r,p.reps+1):back.r},sid);}
+    const p=hist(id,s=>s.sid===sl.id,day);return mk('extra',pl(p.length?nextBonus(p,sl.target,x):{w:sl.base??(iB>=0&&i>iB?back.w:top.w),r:sl.target}),sl.id);
   })};
 }
 // ---- Pendant la séance
@@ -450,7 +494,10 @@ function buildExo(id,day){
 // wp, tp = proposition de départ, pour y revenir si la série est décochée.
 function forme(e){
   const d=D.draft,x=D.exercises[e.id];if(!d||!x)return;
-  const t=e.sets.find(s=>s.type==='top'),b=e.sets.find(s=>s.type==='back');if(!t||!b||b.done||b.wt||b.reps!=null)return;
+  const t=e.sets.find(s=>s.type==='top');if(t)e.sets.filter(s=>s.type==='back').forEach(b=>formeB(e,x,d,t,b));
+}
+function formeB(e,x,d,t,b){
+  if(b.done||b.wt||b.reps!=null)return;
   if(b.wp===undefined){b.wp=b.weight;b.tp=b.target;}
   let w=b.wp,r=b.tp,adj='';const [mn,mx]=x.back,V=loadsOf(x);
   if(t.done&&t.weight>0){
@@ -464,7 +511,7 @@ const FORME={plus:'Ajusté : tu es en forme aujourd\'hui',moins:'Ajusté : ton t
 // Ce que l'app proposera la prochaine fois si la séance s'arrêtait là : même calcul que d'habitude, avec la séance en cours comptée en plus
 function simule(id,sets,day,date){
   D.sessions.push({id:'simu',date,day,exos:[{id,sets}]});try{return buildExo(id,day).sets;}finally{D.sessions.pop();}}
-function prochaine(e,s){if(!D.draft||s.type==='jour'||!s.done||!(s.weight>=0)||!D.exercises[e.id])return null;
+function prochaine(e,s){if(!D.draft||s.type==='jour'||s.type==='fixe'&&(e.sets.some(z=>z.type==='fixe'&&!z.done)||s!==e.sets.filter(z=>z.type==='fixe').pop())||!s.done||!(s.weight>=0)||!D.exercises[e.id])return null;
   return simule(e.id,e.sets.filter(z=>z.done),D.draft.day,D.draft.date).find(z=>z.sid===s.sid)||null;}
 // Combien de reps faire au poids proposé pour passer à la charge suivante
 function palier(id,s,day){
@@ -490,7 +537,7 @@ function finish(quiet,force){
   const rest=d.exos.flatMap(e=>e.sets).filter(s=>!s.done),tap=rest.filter(s=>s.reps!=null).length;
   if(!quiet&&!force&&rest.length){dialog(`Il reste ${rest.length} série${rest.length>1?'s':''} non cochée${rest.length>1?'s':''}`+(tap?`, dont ${tap} où tu as tapé des reps`:'')+'. Elles ne seront pas enregistrées. Terminer quand même ?',undefined,null,['Continuer','Terminer']).then(ok=>{if(ok)finish(false,true);});return;}
   const s={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),date:d.date,day:d.day,name:D.plan[d.day].name||JOURS[d.day],
-    exos:d.exos.map(e=>({id:e.id,name:D.exercises[e.id].name,sets:e.sets.map(x=>({...x}))}))};
+    exos:d.exos.map(e=>({id:e.id,name:D.exercises[e.id].name,sets:e.sets.map(x=>({...x}))}))};noteBonus(s);
   D.sessions.push(s);D.sessions.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0);
   D.draft=null;openX=undefined;doneDay=d.day;D.pending=true;save();
   if(!quiet){render();sync();toast('Séance enregistrée.','Annuler',()=>{const k=D.sessions.indexOf(s);if(k>=0){bury(s);D.sessions.splice(k,1);}D.draft=d;D.pending=true;save();render();sync();});}
@@ -508,7 +555,7 @@ function openToday(launch){
 // Version 3 (22/12/2026) : haltères et disques séparés, reps proposées séparées des reps tapées. Sans effet si déjà fait.
 let asked2h=0;
 let tab='seance',sel=null,selDay=null,cal=null,editing=null,pan=null,doneDay=null;
-const FLAGS=['noDefaults','baseDone','friday1','week1','abs1','week2','fix2','v3','v5','v52','v6','v8','v9','v10','v11','v12','v13'];
+const FLAGS=['noDefaults','baseDone','friday1','week1','abs1','week2','fix2','v3','v5','v52','v6','v8','v9','v10','v11','v12','v13','v14'];
 function mig3(){
   const disc=()=>combos(2);
   Object.entries(D.exercises).forEach(([id,x])=>{if(x.loadMode!=='libre')return;
@@ -519,6 +566,12 @@ function mig3(){
 if(!D.v3){mig3();
   [...D.sessions,...(D.draft?[D.draft]:[])].forEach(S=>S.exos.forEach(e=>e.sets.forEach(s=>{if(!s.done&&!s.rt)s.reps=null;delete s.rt;})));
   D.fixDraft=1;D.v3=true;save();}
+if(!D.v14){ // demandé par Lucas le 31/12/2026 : poids unique sur 3 exos, 2e back off au pec fly
+  const nm=v=>String(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim(),ex=n=>Object.values(D.exercises).find(e=>!e.deleted&&nm(e.name)===n),M=[];
+  [['elevation laterale',{n:3,reps:[12,20],w:7.5,bloque:true}],['tirage horizontal coude ouvert',{n:3,reps:[10,12],w:49.5}],['reverse curl poulie',{n:2,reps:[10,12],w:17.5},1]]
+    .forEach(([n,f,sb])=>{const x=ex(n);if(!x||x.fixe)return;x.fixe=f;if(sb)x.sansBonus=true;M.push(x.id);});
+  const pf=ex('pec fly');if(pf&&pf.slots.filter(z=>z.k==='back').length===1){pf.slots.splice(pf.slots.findIndex(z=>z.k==='back')+1,0,{k:'back'});M.push(pf.id);}
+  D.majExos=M;D.fixDraft=1;D.pending=true;D.v14=true;save();}
 if(!D.v13){ // nouvelle variante d'extension cuff à 15 kg : l'ancien historique est rangé à part, rien n'est effacé (28/12/2026)
   const x=Object.values(D.exercises).find(e=>!e.deleted&&e.name.toLowerCase().trim()==='extension cuff');
   if(x){const old=x.id+'-v1',S=D.sessions.filter(s=>s.date<'2026-12-28'&&s.exos.some(e=>e.id===x.id));
@@ -539,7 +592,7 @@ if(!D.v5){D.fixDraft=1;D.v5=true;save();} // nouveau calcul des objectifs (22/12
 function topFirst(L,k){const t=L.findIndex(z=>z[k]==='top'),b=L.findIndex(z=>z[k]==='back');if(t<0||b<0||b>t)return false;[L[t],L[b]]=[L[b],L[t]];return true;}
 {let n=0;Object.values(D.exercises).forEach(x=>{n+=topFirst(x.slots,'k');});if(D.draft)D.draft.exos.forEach(e=>{n+=topFirst(e.sets,'type');});if(n)save();}
 // Séance en cours remise à jour après un changement du programme (fait ici, une fois tout le code chargé)
-if(D.fixDraft){const d=D.draft;if(d){if(!d.exos.some(e=>e.sets.some(z=>z.done)))newDraft(d.day);else{D.plan[d.day].exos.forEach(id=>{if(D.exercises[id]&&!D.exercises[id].deleted&&!d.exos.some(e=>e.id===id))refreshExo(id);});rebuildUndone();}}delete D.fixDraft;save();}
+if(D.fixDraft){const d=D.draft;if(d){if(!d.exos.some(e=>e.sets.some(z=>z.done)))newDraft(d.day);else{D.plan[d.day].exos.forEach(id=>{if(D.exercises[id]&&!D.exercises[id].deleted&&!d.exos.some(e=>e.id===id))refreshExo(id);});(D.majExos||[]).forEach(id=>{const e=d.exos.find(z=>z.id===id);if(e&&(!D.exercises[id].fixe||!e.sets.some(s=>s.done)))refreshExo(id);});rebuildUndone();}}delete D.fixDraft;delete D.majExos;save();}
 openToday(true);
 // App ouverte deux fois : l'autre fenêtre a enregistré, on reprend sa version au lieu de l'écraser
 window.addEventListener('storage',e=>{if(e.key!==LS||!e.newValue)return;try{const n=JSON.parse(e.newValue);if(n&&n.plan){D=n;editing=null;render();}}catch(_){}});
@@ -601,7 +654,8 @@ function curDay(){
   if(!D.draft&&!L.length)newDraft(new Date().getDay());
   return D.draft?D.draft.day:doneDay!=null&&L.some(s=>s.day===doneDay)?doneDay:L.pop().day;
 }
-const setName=(s,x)=>s.type==='jour'?'Série en plus':s.type==='top'?'Top set':s.type==='back'?'Back off':esc((x&&x.slots.find(z=>z.id===s.sid)||{}).name||'Série bonus');
+const nBack=x=>x?x.slots.filter(z=>z.k==='back').length:0;
+const setName=(s,x)=>s.type==='fixe'?'Série '+String(s.sid).slice(1):s.type==='jour'?'Série en plus':s.type==='top'?'Top set':s.type==='back'?'Back off'+(s.sid&&s.sid!=='back'?' '+s.sid.slice(4):nBack(x)>1&&!x.fixe?' 1':''):esc((x&&x.slots.find(z=>z.id===s.sid)||{}).name||'Série bonus');
 const full=e=>e.sets.length>0&&e.sets.every(s=>s.done);
 const openId=T=>{if(openX!==undefined)return openX;const e=T.exos.find(e=>!full(e));return e?e.id:null;};
 const rond=e=>{const n=e.sets.filter(s=>s.done).length;return n&&n===e.sets.length?`<span class="rond ok">${I.ok}</span>`:`<span class="rond ${n?'mi':''}"></span>`;};
@@ -609,8 +663,8 @@ const rond=e=>{const n=e.sets.filter(s=>s.done).length;return n&&n===e.sets.leng
 function canTop(s,ei,x){if(editing||!D.draft||!x||s.type!=='extra'||!s.done||s.reps<x.top[0])return false;
   const L=D.draft.exos[ei].sets,t=L.find(z=>z.type==='top');return!!t&&L.indexOf(s)<L.indexOf(t)&&!t.done&&(t.weight==null||s.weight>=t.weight);}
 const ecart=s=>{const d=editing||s.target==null?0:s.reps-s.target;return d?`<span class="ec ${d>0?'plus':''}" aria-label="${d>0?d+' de plus':-d+' de moins'} que l'objectif">${d>0?'+':'−'}${Math.abs(d)}</span>`:'';};
-function suite(s,ei){if(editing)return'';const n=prochaine(D.draft.exos[ei],s);if(!n||n.weight==null)return'';
-  return`<div class="suite">${n.weight>s.weight?I.haut:n.weight<s.weight?I.bas:I.plat}<span>Prochaine fois : <b>${fmt(n.weight)} kg × ${n.target}</b></span></div>`;}
+function suite(s,ei){if(editing)return'';const n=prochaine(D.draft.exos[ei],s);if(!n||n.weight==null)return'';const bt=bonusTxt(n.weight,D.exercises[D.draft.exos[ei].id]);
+  return`<div class="suite">${n.weight>s.weight?I.haut:n.weight<s.weight?I.bas:I.plat}<span>Prochaine fois : <b>${fmt(n.weight)} kg × ${n.target}</b>${bt?`<br><small>${bt}</small>`:''}</span></div>`;}
 function setRow(s,si,ei,x){
   const at=`data-e="${ei}" data-s="${si}"`,L=x&&loadsSet(x),b=(f,d,t)=>`<button ${at} data-act="step" data-k="${f}" data-d="${d}" aria-label="${t}">${d>0?'+':'−'}</button>`;
   return`<div class="set" data-e="${ei}" data-i="${si}"><div class="sl"><span>${setName(s,x)}</span></div><div class="sr">
@@ -745,9 +799,17 @@ function pFiche(id){
   if(k!=='non')h+=`<button class="lig" style="width:100%" data-p="rond" aria-pressed="${!!x.rond}"><span class="nm">Poids sans virgule</span><span class="rond ${x.rond?'ok':''}">${x.rond?I.ok:''}</span></button>`;
   const pal=s=>{const q=palier(id,s,bdj);return q?`<br><span class="muted" style="font-weight:400">${fmt(q.w)} kg dès que tu fais ${q.r} reps.</span>`:'';};
   const dj=Object.keys(D.plan).filter(d=>D.plan[d].exos.includes(id)).map(Number),cd=D.draft?D.draft.day:new Date().getDay(),bdj=dj.includes(cd)?cd:dj[0]??cd,bd=buildExo(id,bdj);
-  h+=`<h2>Prochain objectif</h2>${bd.sets.filter(s=>s.type!=='extra'&&s.weight!=null).map(s=>`<div class="lig"><span class="nm">${setName(s,x)}<br><span class="muted" style="font-weight:400">${POURQUOI[s.why]||''}</span>${pal(s)}</span><b>${fmt(s.weight)} kg × ${s.target}</b></div>`).join('')}`;
+  const bx=w=>{const t=bonusTxt(w,x);return t?`<br><span class="muted" style="font-weight:400">${t}</span>`:'';},fx=x.fixe;
+  if(k==='own'||k==='link'){if((r.addons||[]).length&&(r.stack||[]).length)h+=`<button class="lig" style="width:100%" data-p="sbonus" aria-pressed="${!!x.sansBonus}"><span class="nm">Sans poids bonus</span><span class="rond ${x.sansBonus?'ok':''}">${x.sansBonus?I.ok:''}</span></button>`;}
+  h+=`<h2>Format</h2><div class="duo fmt"><button class="btn2 ${fx?'':'on'}" data-p="fmt0" aria-pressed="${!fx}">Top set + back off</button><button class="btn2 ${fx?'on':''}" data-p="fmt1" aria-pressed="${!!fx}">Poids unique</button></div>`;
+  if(fx){const s=bd.sets[0],u=s.weight>0?L.find(v=>v>s.weight+1e-9):null,m=u&&!fx.bloque?Math.max(fx.reps[1],montable(s.weight,u,fx.reps[0])):null;
+    h+=`<div class="lig"><span class="nm">Séries</span>${mini('fn',fx.n,'Séries')}</div><div class="lig" style="gap:6px"><span class="nm">Reps</span>${mini('fr0',fx.reps[0],'Reps minimum')}<span class="a">à</span>${mini('fr1',fx.reps[1],'Reps maximum')}</div>
+      <button class="lig" style="width:100%" data-p="fauto" aria-pressed="${!fx.bloque}"><span class="nm">Monter de poids tout seul</span><span class="rond ${fx.bloque?'':'ok'}">${fx.bloque?'':I.ok}</span></button>
+      <h2>Prochain objectif</h2>${s.weight==null?'':`<div class="lig"><span class="nm">${fx.n} série${fx.n>1?'s':''}<br><span class="muted" style="font-weight:400">${POURQUOI[s.why]||''}</span>${m?`<br><span class="muted" style="font-weight:400">${fmt(u)} kg dès que toutes tes séries sont à ${m} reps.</span>`:''}${bx(s.weight)}</span><b>${fmt(s.weight)} kg × ${bd.sets.every(z=>z.target===s.target)?s.target:bd.sets.map(z=>z.target).join(', ')}</b></div>`}
+      <button class="btn vide" data-p="courbe">Voir sa courbe</button><button class="btn rouge" data-p="xsup">Supprimer cet exo</button></main>`;return h;}
+  h+=`<h2>Prochain objectif</h2>${bd.sets.filter(s=>s.type!=='extra'&&s.weight!=null).map(s=>`<div class="lig"><span class="nm">${setName(s,x)}<br><span class="muted" style="font-weight:400">${POURQUOI[s.why]||''}</span>${s.sid==='back'||s.type==='top'?pal(s):''}${bx(s.weight)}</span><b>${fmt(s.weight)} kg × ${s.target}</b></div>`).join('')}`;
   h+=`<h2>Reps visées</h2>${[['top','Top set'],['back','Back off']].map(([t,n])=>`<div class="lig" style="gap:6px"><span class="nm">${n}</span>${mini(t+'0',x[t][0],n+' minimum')}<span class="a">à</span>${mini(t+'1',x[t][1],n+' maximum')}</div>`).join('')}
-    <h2>Séries</h2>${x.slots.map((z,i)=>`<div class="lig"><span class="nm" style="padding-left:2px">${z.k==='extra'?`<button data-p="snom" data-i="${i}" style="font-weight:600;text-align:left">${esc(z.name||'Série bonus')}</button>`:z.k==='top'?'Top set':'Back off'}</span>${z.k==='extra'?mini('obj'+i,z.target,'Reps'):''}${z.k==='extra'&&i?`<button class="ic" data-p="smonte" data-i="${i}" aria-label="Monter la série">${I.haut}</button>`:''}${z.k==='extra'&&i<x.slots.length-1?`<button class="ic" data-p="sdesc" data-i="${i}" aria-label="Descendre la série">${I.bas}</button>`:''}${z.k==='extra'?`<button class="ic" data-p="ssup" data-i="${i}" aria-label="Supprimer la série">${I.x}</button>`:''}</div>`).join('')}
+    <h2>Séries</h2><div class="lig"><span class="nm" style="padding-left:2px">Nombre de back offs</span>${mini('nb',nBack(x),'Back offs')}</div>${x.slots.map((z,i)=>`<div class="lig"><span class="nm" style="padding-left:2px">${z.k==='extra'?`<button data-p="snom" data-i="${i}" style="font-weight:600;text-align:left">${esc(z.name||'Série bonus')}</button>`:z.k==='top'?'Top set':'Back off'+(nBack(x)>1?' '+(x.slots.slice(0,i+1).filter(q=>q.k==='back').length):'')}</span>${z.k==='extra'?mini('obj'+i,z.target,'Reps'):''}${z.k==='extra'&&i?`<button class="ic" data-p="smonte" data-i="${i}" aria-label="Monter la série">${I.haut}</button>`:''}${z.k==='extra'&&i<x.slots.length-1?`<button class="ic" data-p="sdesc" data-i="${i}" aria-label="Descendre la série">${I.bas}</button>`:''}${z.k==='extra'?`<button class="ic" data-p="ssup" data-i="${i}" aria-label="Supprimer la série">${I.x}</button>`:''}</div>`).join('')}
     <button class="addp" style="margin-top:12px" data-p="splus">+ Série bonus</button>
     <button class="btn vide" data-p="courbe">Voir sa courbe</button><button class="btn rouge" data-p="xsup">Supprimer cet exo</button></main>`;
   return h;
@@ -767,7 +829,7 @@ function renderPan(){const e=$('#pan');if(pan&&pan.t==='exo'&&(!D.exercises[pan.
 function serieJour(id){const e=D.draft.exos.find(e=>e.id===id),i=e.sets.findIndex(s=>s.type==='jour'&&!s.done);
   if(i>=0)e.sets.splice(i,1);
   else{const b=[...e.sets].reverse().find(s=>s.type==='back')||e.sets[e.sets.length-1]||{},w=b.weight??null;
-    e.sets.push(mk('jour',{w,r:b.target??D.exercises[id].back[0]},'j'+Date.now().toString(36)));}
+    e.sets.push(mk('jour',{w,r:b.target??D.exercises[id].back[0]},'j'+Date.now().toString(36)+Math.random().toString(36).slice(2,5)));}
   openX=id;pan=null;D.draft.touched=D.draft.touched||0;save();render();if(i<0)toast('Série ajoutée, juste pour aujourd\'hui.');}
 function poseRempl(id,nid){const d=D.draft,i=d.exos.findIndex(e=>e.id===id),av=JSON.stringify([d.exos,d.rempl||null]);
   d.rempl=d.rempl||{};const o=d.rempl[id]||id;delete d.rempl[id];if(nid!==o)d.rempl[nid]=o;
@@ -811,6 +873,15 @@ $('#pan').addEventListener('click',async e=>{
   if(pan.t==='exo'){const id=pan.id,x=D.exercises[id];let q;
     if(a==='mode')setMode(x,b.dataset.m);
     else if(a==='rond'){x.rond=!x.rond;maj(id);}
+    else if(a==='sbonus'){x.sansBonus=!x.sansBonus;maj(id);}
+    else if(a==='fmt0'||a==='fmt1'){if(!!x.fixe===(a==='fmt1'))return;const w=lostTxt(id);if(w&&!await confirmBox('Changer le format ?'+w,'Changer'))return;
+      if(a==='fmt0'){x.fixe0=x.fixe;delete x.fixe;}else{const l=hist(id,s=>s.type==='back')[0];x.fixe=x.fixe0||{n:3,reps:[...x.back],w:l?l.weight:x.base?x.base.back:null};delete x.fixe0;}maj(id);}
+    else if(a==='fauto'){x.fixe={...x.fixe,bloque:!x.fixe.bloque};maj(id);}
+    else if(a==='fn'||a==='nb'){const n=a==='fn'?x.fixe.n:nBack(x),v=n+dl;if(v<1||v>(a==='fn'?6:5))return;
+      const sid=a==='fn'?'f'+n:n>1?'back'+n:'back',e=D.draft&&D.draft.exos.find(e=>e.id===id);
+      if(dl<0&&e&&e.sets.some(s=>s.sid===sid&&s.done)){toast('Cette série est déjà cochée aujourd\'hui.');return;}
+      if(a==='fn')x.fixe={...x.fixe,n:v};else{const der=x.slots.map(z=>z.k).lastIndexOf('back');if(dl>0)x.slots.splice(der+1,0,{k:'back'});else x.slots.splice(der,1);}maj(id);}
+    else if((q=a.match(/^fr([01])$/))){const R=[...x.fixe.reps];R[q[1]]+=dl;if(R[0]>=1&&R[1]<=50&&R[0]<R[1]){x.fixe={...x.fixe,reps:R};maj(id);}}
     else if(a==='jserie')serieJour(id);
     else if(a==='jrempl')remplacer(id);
     else if(a==='jremet'){const w=lostTxt(id);if(w&&!await confirmBox('Remettre '+D.exercises[D.draft.rempl[id]].name+' ?'+w,'Remettre'))return;poseRempl(id,D.draft.rempl[id]);}
@@ -824,7 +895,7 @@ $('#pan').addEventListener('click',async e=>{
     else if(a==='sdesc'){[x.slots[i+1],x.slots[i]]=[x.slots[i],x.slots[i+1]];maj(id);}
     else if(a==='snom'){const n=await ask('Nom de la série',x.slots[i].name||'Série bonus');if(n){x.slots[i].name=n;maj(id);}}
     else if(a==='ssup'){const cs=D.draft&&(D.draft.exos.find(e=>e.id===id)||{sets:[]}).sets.find(z=>z.sid===x.slots[i].id&&z.done);if(await confirmBox('Supprimer « '+(x.slots[i].name||'Série bonus')+' » ?'+(cs?'\nTu l\'as déjà cochée aujourd\'hui ('+fmt(cs.weight)+' kg × '+cs.reps+') : elle sera perdue.':''),'Supprimer')){x.slots.splice(i,1);maj(id);}}
-    else if(a==='splus'){x.slots.push({k:'extra',id:'s'+Date.now().toString(36),name:'Série bonus',target:x.back[0]});maj(id);}
+    else if(a==='splus'){x.slots.push({k:'extra',id:'s'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),name:'Série bonus',target:x.back[0]});maj(id);}
     else if(a==='courbe'){sel=id;selDay=null;pan=null;editing=null;tab='suivi';render();scrollTo(0,0);}
     else if(a==='xsup'){if(!await confirmBox('Supprimer '+x.name+' de tous les jours ?\nSon historique est gardé : recrée-le avec le même nom pour le retrouver.'+lostTxt(id),'Supprimer'))return;
       for(const k in D.plan)D.plan[k].exos=D.plan[k].exos.filter(z=>z!==id);x.deleted=true;if(D.draft)D.draft.exos=D.draft.exos.filter(e=>e.id!==id);pan=pan&&pan.back||null;save();render();}}
@@ -873,7 +944,7 @@ function trend(p){
 // Choix de l'exo des graphiques : rangé par jour, avec le sens de la courbe
 function pickGraph(){
   const ids=Object.keys(D.exercises).filter(k=>!D.exercises[k].deleted);let h='',used=new Set();
-  const jr=()=>null,btn=i=>`<button data-id="${i}" class="${i===sel?'on':''}"><span>${esc(D.exercises[i].name)}</span>${(t=>t.includes('ten')?(t.includes('+')?I.monte:/[>]-/.test(t)?I.descend:I.plat):'')(trend(pts(i,'top',null,jr(i))))}</button>`;
+  const jr=()=>null,btn=i=>`<button data-id="${i}" class="${i===sel?'on':''}"><span>${esc(D.exercises[i].name)}</span>${(t=>t.includes('ten')?(t.includes('+')?I.monte:/[>]-/.test(t)?I.descend:I.plat):'')(trend(pts(i,D.exercises[i].fixe?'fixe':'top',null,jr(i))))}</button>`;
   ORDRE.forEach(d=>{const L=D.plan[d].exos.filter(i=>ids.includes(i)&&!used.has(i));if(!L.length)return;L.forEach(i=>used.add(i));h+=`<h3>${esc(D.plan[d].name||JOURS[d])}</h3>`+L.map(btn).join('');});
   const rest=ids.filter(i=>!used.has(i)).sort((a,b)=>D.exercises[a].name.localeCompare(D.exercises[b].name,'fr'));
   if(rest.length)h+='<h3>Sans jour</h3>'+rest.map(btn).join('');
@@ -889,7 +960,8 @@ function vSuivi(){
   const b=(n,p,k)=>`<div class="gt"><h2>${n}</h2>${trend(p)}</div><div class="chart">${chart(p,but(k,p))}</div>`;
   h+=`<button class="pick" data-act="pick">${esc(D.exercises[sel].name)}${I.choix}</button>`;
   selDay=null;
-  return h+b('Top set',pts(sel,'top',null,selDay),'top')+b('Back off',pts(sel,'back',null,selDay),'back')+D.exercises[sel].slots.filter(z=>z.k==='extra').map(z=>b(esc(z.name||'Série bonus'),pts(sel,'extra',z.id,selDay),z.id)).join('')+'<p class="muted" style="margin:14px 0">En kg : la charge maximum que tu pourrais lever une fois, estimée. Touche un point pour voir la série. Le rond vide est ton prochain objectif.</p></main>';
+  const fx=D.exercises[sel].fixe,av=(n,k)=>{const p=pts(sel,k,null,selDay);return fx?p.length?b(n+' (avant)',p,'-'):'':b(n,p,k);};
+  return h+(fx?b('Série 1',pts(sel,'fixe','f1',selDay),'f1'):'')+av('Top set','top')+av(nBack(D.exercises[sel])>1&&!fx?'Back off 1':'Back off','back')+D.exercises[sel].slots.filter(z=>z.k==='extra'&&(!fx||pts(sel,'extra',z.id,selDay).length)).map(z=>b(esc(z.name||'Série bonus'),pts(sel,'extra',z.id,selDay),z.id)).join('')+'<p class="muted" style="margin:14px 0">En kg : la charge maximum que tu pourrais lever une fois, estimée. Touche un point pour voir la série. Le rond vide est ton prochain objectif.</p></main>';
 }
 // --- Calendrier
 function grid(y,m,done,yr){
@@ -953,7 +1025,7 @@ document.addEventListener('click',e=>{
   else if(a==='edit')openEdit(+b.dataset.idx);
   else if(a==='ecancel'){editing=null;render();}
   else if(a==='esave'){const E=editing;if(!E.s.exos.some(e=>e.sets.some(x=>x.done))){toast('Coche au moins une série.');return;}
-    const k=E.o?D.sessions.indexOf(E.o):-1;if(k>=0)D.sessions[k]=E.s;else D.sessions.push(E.s);D.sessions.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0);editing=null;rebuildUndone();D.pending=true;save();render();sync();toast(E.o?'Corrections enregistrées.':'Séance ajoutée.');}
+    noteBonus(E.s);const k=E.o?D.sessions.indexOf(E.o):-1;if(k>=0)D.sessions[k]=E.s;else D.sessions.push(E.s);D.sessions.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0);editing=null;rebuildUndone();D.pending=true;save();render();sync();toast(E.o?'Corrections enregistrées.':'Séance ajoutée.');}
   else if(a==='edel'){confirmBox('Supprimer cette séance ? Elle disparaît du calendrier et des graphiques.','Supprimer').then(ok=>{if(!ok)return;const k=D.sessions.indexOf(editing.o);if(k>=0){bury(editing.o);D.sessions.splice(k,1);}editing=null;rebuildUndone();D.pending=true;save();render();sync();toast('Séance supprimée.');});}
   else if(a==='cday'){const L=D.sessions.map((x,i)=>[x,i]).filter(([x])=>x.date===b.dataset.date);
     if(L.length===1)openEdit(L[0][1]);else sheet('Quelle séance ?',L.map(([x,i])=>[x.name,()=>openEdit(i)]));}
@@ -971,7 +1043,7 @@ document.addEventListener('click',e=>{
 document.addEventListener('input',e=>{
   const t=e.target;
   if(t.dataset.f&&tgt()){if(!editing)D.draft.touched=Date.now();const e=tgt().exos[t.dataset.e],s=e.sets[t.dataset.s],av=s.weight;s[t.dataset.f]=t.dataset.f==='reps'?(t.value.trim()===''?null:parseInt(t.value)||0):num(t.value);
-    if(t.dataset.f==='weight'){s.wt=1;majBut(s,e.id,av);const r=t.closest('.set').querySelector('[data-f="reps"]');if(r)r.placeholder=s.target??'';t.classList.remove('prop');t.closest('.set').querySelector('.des').textContent=platesTxt(s.weight,D.exercises[tgt().exos[t.dataset.e].id]);}save();}
+    if(t.dataset.f==='weight'){s.wt=1;majBut(s,e.id,av);const r=t.closest('.set').querySelector('[data-f="reps"]');if(r)r.placeholder=s.target??'';t.classList.remove('prop');e.sets.forEach((z,i)=>{if(z===s||!z.suit||z.done)return;const q=$(`.set[data-e="${t.dataset.e}"][data-i="${i}"]`);if(!q)return;q.querySelector('[data-f="weight"]').value=fmt(z.weight);q.querySelector('[data-f="reps"]').placeholder=z.target??'';q.querySelector('.des').textContent=platesTxt(z.weight,D.exercises[e.id]);});t.closest('.set').querySelector('.des').textContent=platesTxt(s.weight,D.exercises[tgt().exos[t.dataset.e].id]);}save();}
 });
 // Série déjà cochée puis corrigée avec une valeur impossible : elle est décochée
 document.addEventListener('change',e=>{const t=e.target;if(!t.dataset.f||!tgt())return;const s=tgt().exos[t.dataset.e].sets[t.dataset.s];
