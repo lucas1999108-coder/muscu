@@ -1099,7 +1099,7 @@ async function pareille(M,ouvre,A,ta,B,W,H,dur,dec,tout){
 
 // ---------- Envoi sur Dropbox, par morceaux, avec reprise ----------
 async function rpc(route,arg){for(let i=0;i<2;i++){const a=await access();if(!a)return null;
-  const r=await fetch('https://api.dropboxapi.com/2/'+route,{method:'POST',headers:{Authorization:'Bearer '+a,'Content-Type':'application/json'},body:JSON.stringify(arg)});if(r.status!==401)return r;const t=DBX.tok();if(!t)return null;t.exp=0;DBX.set(t);}return null;}
+  const r=await fetch('https://api.dropboxapi.com/2/'+route,{method:'POST',headers:{Authorization:'Bearer '+a,'Content-Type':'application/json'},body:JSON.stringify(reelArg(arg))});if(r.status!==401)return r;const t=DBX.tok();if(!t)return null;t.exp=0;DBX.set(t);}return null;}
 const propre=t=>String(t).replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/g,' ').replace(/[\ud800-\udfff\ufe0f\u200d]/g,'').replace(/\s+/g,' ').trim().slice(0,60).replace(/[. ]+$/,'')||'Exo';
 // Un dossier par mouvement : celui déjà utilisé pour cet exo, même s'il a changé de nom depuis
 function cheminDe(v){const o=vTous().find(z=>z.exo===v.exo&&z.path);const dos=o?o.path.slice(0,o.path.lastIndexOf('/')):'/Videos/'+propre(nomV(v));
@@ -1113,7 +1113,7 @@ async function stoppe(id){STOP.add(id);const j=await IDB.get('envoi',id).catch((
 async function enfile(id){const v=vPar(id);if(!v||v.path)return;STOP.delete(id);try{await IDB.del('envoi','x'+id);if(!await IDB.get('envoi',id))await IDB.put('envoi',{id,path:cheminDe(v),off:0,sid:null,at:Date.now()});}catch(e){}pousse();}
 let POUS=false,ENCORE=false,PROG=null,HP=0,attend=0,HF=0;
 async function etatEnvoi(){const el=$('#pan #venv')||$('#venv');if(!el)return;let L=[];try{L=(await IDB.tous('envoi')).filter(j=>!j.suppr&&!j.photo&&!j.squel);}catch(e){}const id=pan&&pan.t==='video'?pan.id:null;if(!el.isConnected)return;
-  if(id){const v=vPar(id),j=L.find(q=>q.id===id);if(!j){const f=v&&!v.path&&await IDB.get('files',id).catch(()=>null);if(!el.isConnected)return;el.innerHTML=f?'<button class="btn vide" data-v="garde">Envoyer la vidéo</button>':v&&v.path?`<p class="muted">Dans ton Dropbox : ${esc(v.path.split('/').slice(1,-1).join(' / '))}</p>`:'';return;}L=[j];}
+  if(id){const v=vPar(id),j=L.find(q=>q.id===id);if(!j){const f=v&&!v.path&&await IDB.get('files',id).catch(()=>null);if(!el.isConnected)return;el.innerHTML=f?'<button class="btn vide" data-v="garde">Envoyer la vidéo</button>':v&&v.path?`<p class="muted">Dans ton Dropbox : ${esc(reel(v.path).split('/').slice(1,-1).join(' / '))}</p>`:'';return;}L=[j];}
   if(!L.length){el.innerHTML='';return;}let p=PROG&&(!id||PROG.id===id)?PROG.p:L[0].size?L[0].off/L[0].size:0,fond=false;
   if(!(PROG&&(!id||PROG.id===id))){const B=L.filter(j=>j.bg);if(B.length){let k=0,n=0;for(const j of B){const q=await fondVu(j);n+=j.size||0;k+=q&&!q.result?q.uploaded||0:j.size||0;}p=n?Math.min(1,k/n):0;fond=B.length===L.length;clearTimeout(HF);HF=setTimeout(etatEnvoi,2000);if(!el.isConnected)return;}}
   const etat=!DBX.tok()?'Dropbox pas connecté':L.some(j=>j.err==='plein')?'Dropbox plein':!navigator.onLine?'Attend le réseau':!PROG&&L.some(j=>j.err==='wifi')?'Attend le Wi-Fi':fond?Math.round(p*100)+' %':PROG&&PROG.prep&&(!id||PROG.id===id)?'Allègement':PROG&&(!id||PROG.id===id)?Math.round(p*100)+' %':'En attente';
@@ -1131,14 +1131,14 @@ async function efface(j){for(const p of[j.suppr,j.suppr.replace(/\.[^.]+$/,'')+'
 const appel=(route,arg,body)=>{const c=new AbortController(),h=setTimeout(()=>c.abort(),180000);return api('https://content.dropboxapi.com/2/files/'+route,arg,body,{signal:c.signal}).finally(()=>clearTimeout(h));};
 async function erreur(r){if(!r)throw{dans:60000};if(r.status===429||r.status>=500)throw{dans:1000*Math.min(300,Math.max(5,parseInt(r.headers.get('Retry-After'))||20))};let t='';try{t=await r.text();}catch(e){}return t;}
 // Le fichier complet est-il déjà là ? (réponse perdue au dernier moment : on ne renvoie pas 100 Mo)
-async function dejaLa(path,size){const a=await access();if(!a)return false;const r=await fetch('https://content.dropboxapi.com/2/files/download',{method:'POST',headers:{Authorization:'Bearer '+a,'Dropbox-API-Arg':ascii(JSON.stringify({path})),Range:'bytes=0-0'}});
+async function dejaLa(path,size){const a=await access();if(!a)return false;const r=await fetch('https://content.dropboxapi.com/2/files/download',{method:'POST',headers:{Authorization:'Bearer '+a,'Dropbox-API-Arg':ascii(JSON.stringify({path:reel(path)})),Range:'bytes=0-0'}});
   let n=0;try{n=JSON.parse(r.headers.get('Dropbox-API-Result')).size;}catch(e){n=+((r.headers.get('Content-Range')||'').split('/')[1])||0;}try{if(r.body)await r.body.cancel();}catch(e){}if(r.status===429||r.status>=500)throw{dans:20000};return r.ok&&n===size;}
 // Envoi confié au navigateur (Background Fetch) : il continue app fermée, avec une notification. Au moindre souci, l'envoi par morceaux ci-dessous reprend.
 const MORCEAU=32*1024*1024,FIGE=3*36e5; // 32 Mo = multiple de 4 Mo, demandé par Dropbox
 const fondReg=async()=>{try{const g=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration();return g&&g.active&&g.backgroundFetch?g:null;}catch(e){return null;}};
 const fondVu=async j=>{const g=j&&j.bg&&await fondReg();try{return g&&await g.backgroundFetch.get(j.bg.id)||null;}catch(e){return null;}};
 // Dropbox et le navigateur refusent les en-têtes spéciaux ici : jeton et réglages passent dans l'adresse (méthode de la doc Dropbox)
-const fondReq=(route,arg,body,a)=>new Request('https://content.dropboxapi.com/2/files/'+route+'?'+new URLSearchParams({authorization:'Bearer '+a,arg:ascii(JSON.stringify(arg)),reject_cors_preflight:'true'}),{method:'POST',body,headers:{'Content-Type':'text/plain; charset=dropbox-cors-hack'}});
+const fondReq=(route,arg,body,a)=>new Request('https://content.dropboxapi.com/2/files/'+route+'?'+new URLSearchParams({authorization:'Bearer '+a,arg:ascii(JSON.stringify(reelArg(arg))),reject_cors_preflight:'true'}),{method:'POST',body,headers:{'Content-Type':'text/plain; charset=dropbox-cors-hack'}});
 async function squeletteEnvoi(id,chemin){const s=await IDB.get('poses',id);if(!s)return;const r=await appel('upload',{path:chemin.replace(/\.[^.]+$/,'')+'.squelette.json',mode:'overwrite',mute:true},new Blob([ecritSquelette(s)]));if(!r||!r.ok)throw{dans:30000};}
 async function fondLance(j,b){
   const g=await fondReg();if(!g||j.nobg||j.sid)return false;const v=vPar(j.id),n=b.size,id='v'+j.id+'-'+Date.now(),commit={path:j.path,mode:'overwrite',autorename:false,mute:true};
@@ -1149,7 +1149,7 @@ async function fondLance(j,b){
       for(let o=0;o<n;o+=MORCEAU)L.push(fondReq('upload_session/append_v2',{cursor:{session_id:sid,offset:o},close:o+MORCEAU>=n},b.slice(o,o+MORCEAU),a));}
     if(!vEnv(j.id))return true;
     // noté avant de lancer : si l'app se ferme juste après, on sait quoi attendre
-    j.bg={id,at:Date.now(),fin:sid?{cursor:{session_id:sid,offset:n},commit}:null};j.bgr=null;await IDB.put('envoi',j);
+    j.bg={id,at:Date.now(),fin:sid?{cursor:{session_id:sid,offset:n},commit:reelArg({commit}).commit}:null};j.bgr=null;await IDB.put('envoi',j);
     await g.backgroundFetch.fetch(id,L,{title:'Vidéo '+nomV(v)+' vers Dropbox',icons:[{src:'icon-192.png',sizes:'192x192',type:'image/png'}],uploadTotal:n});
     if(!vEnv(j.id)){await fondStop(j);return true;}return true;
   }catch(e){j.bg=null;j.nobg=1;if(vEnv(j.id))await IDB.put('envoi',j);return false;}}
@@ -1188,7 +1188,7 @@ async function envoie(j){
     const reste=n-j.off,dernier=reste<=BLOC,cur={session_id:j.sid,offset:j.off},bout=b.slice(j.off,j.off+Math.min(BLOC,reste));
     if(dernier){j.fini=1;await pose();}
     const r=dernier?await appel('upload_session/finish',{cursor:cur,commit:{path:j.path,mode:'overwrite',autorename:false,mute:true}},bout):await appel('upload_session/append_v2',{cursor:cur,close:false},bout);
-    if(r&&r.ok){if(dernier)chemin=(await r.json().catch(()=>({}))).path_display||j.path;else j.off+=bout.size;continue;}
+    if(r&&r.ok){if(dernier)chemin=virtuel((await r.json().catch(()=>({}))).path_display)||j.path;else j.off+=bout.size;continue;}
     const t=await erreur(r);let o=null;try{const q=JSON.parse(t).error;o=(q.lookup_failed||q).correct_offset;}catch(e){}
     if(o!=null&&o>=0&&o<=n&&o!==j.off){j.off=o;continue;} // Dropbox a reçu plus ou moins que prévu : on reprend au bon endroit
     if(/insufficient_space/.test(t)){j.err='plein';await pose();throw{dans:6e5};}
@@ -1232,7 +1232,7 @@ async function recoitPhoto(f,date){let im;try{im=await createImageBitmap(f);}cat
   ajPose({id,k:'photo',date,path:null});await IDB.put('envoi',{id,photo:1,path:`/Photos/${date} ${id.slice(-6)}.jpg`,at:Date.now()}).catch(()=>{});render();pousse();}
 async function envoiePhoto(j){const a=ajPar(j.id),f=await IDB.get('files',j.id);if(!a||!f){await IDB.del('envoi',j.id);return;}
   const r=await appel('upload',{path:j.path,mode:'overwrite',mute:true},f.blob);if(!r||!r.ok){await erreur(r);throw{dans:6e4};}
-  const p=(await r.json().catch(()=>({}))).path_display||j.path;if(!ajPar(j.id)){await IDB.put('envoi',{id:'x'+j.id,suppr:p});}else ajPose({...ajPar(j.id),path:p});await IDB.del('envoi',j.id);}
+  const p=virtuel((await r.json().catch(()=>({}))).path_display)||j.path;if(!ajPar(j.id)){await IDB.put('envoi',{id:'x'+j.id,suppr:p});}else ajPose({...ajPar(j.id),path:p});await IDB.del('envoi',j.id);}
 // Photo : copie du téléphone, sinon celle de Dropbox
 async function litPhoto(a){const f=await IDB.get('files',a.id).catch(()=>null);if(f)return f.blob;if(!a.path)return null;
   try{const r=await api('https://content.dropboxapi.com/2/files/download',{path:a.path});if(!r||!r.ok)return null;const blob=new Blob([await r.blob()],{type:'image/jpeg'});await IDB.put('files',{id:a.id,blob}).catch(()=>{});
@@ -1935,7 +1935,7 @@ function pProg(day){
     <button class="addp" style="margin-top:12px" data-p="pplus">+ Exo</button><button class="btn vide" data-p="pcopie">Copier un autre jour</button>${p.exos.length?'<button class="btn rouge" data-p="prepos">Mettre en repos</button>':''}</main>`;
 }
 function pRegl(){const on=!!DBX.tok(),l=(k,t)=>`<button class="lig" style="width:100%" data-p="${k}"><span class="nm">${t}</span><span class="ic">${I.av}</span></button>`;
-  return ptete('Sauvegarde')+`<main><h2 style="margin-top:8px">Dropbox</h2><div class="lig"><span class="rond ${!on?'':dirty()?'mi':'ok'}">${on&&!dirty()?I.ok:''}</span><span class="nm">${!on?'Pas connecté':dirty()?'Envoi en attente':'Tout est sauvegardé'}</span>${on?'':'<button class="btn2" data-p="con">Connecter</button>'}</div>${on?l('env','Envoyer maintenant')+l('recup','Récupérer depuis Dropbox')+l('decon','Se déconnecter'):''}
+  return ptete('Sauvegarde')+`<main><h2 style="margin-top:8px">Dropbox</h2><div class="lig"><span class="rond ${!on?'':dirty()?'mi':'ok'}">${on&&!dirty()?I.ok:''}</span><span class="nm">${!on?'Pas connecté':dirty()?'Envoi en attente':'Tout est sauvegardé'}</span>${on?'':'<button class="btn2" data-p="con">Connecter</button>'}</div>${DBX.vieux()?'<div class="lig"><span class="nm">Nouveau dossier pour tes vidéos</span><button class="btn2" data-p="con">Autoriser</button></div>':''}${on?l('env','Envoyer maintenant')+l('recup','Récupérer depuis Dropbox')+l('decon','Se déconnecter'):''}
     <h2>Fichier</h2>${l('exp','Exporter mes données')}${l('imp','Importer une sauvegarde')}</main>`;}
 const PAGES={exo:()=>pFiche(pan.id),prog:()=>pProg(pan.day),regl:()=>pRegl(),menu:()=>pMenu(),semaine:()=>pSemaine(),graphs:()=>pGraphs(),poids:()=>pPoids(),progres:()=>pProgres(pan.id),liste:()=>pListe(),revoir:()=>pRevoir(),photo:()=>pPhoto(pan.id)};
 function renderPan(){const e=$('#pan');while(pan&&(pan.t==='exo'&&(!D.exercises[pan.id]||D.exercises[pan.id].deleted)||pan.t==='progres'&&!D.exercises[pan.id]||pan.t==='liste'&&!(D.draft&&D.draft.exos.length)))pan=pan.back||null;
@@ -2186,12 +2186,26 @@ addEventListener('popstate',()=>{if(skip){skip=false;guardSoon();return;}guard=f
 const DBX={
   tok:()=>{try{return JSON.parse(localStorage.getItem('muscu-dbx'))}catch(e){return null}},
   set:t=>localStorage.setItem('muscu-dbx',JSON.stringify(t)),
-  key:()=>localStorage.getItem('muscu-dbx-key')||'l19qj98z4fzsb0b',
+  neuve:'ue0xru3o5ej7oh7', // clé de l'app Dropbox à accès complet (une clé d'app est publique, elle n'ouvre rien seule). Vide : on reste sur l'ancienne
+  ancienne:()=>localStorage.getItem('muscu-dbx-key')||'l19qj98z4fzsb0b',
+  key:()=>DBX.neuve||DBX.ancienne(), // pour se connecter
+  cleDe:t=>t&&t.k||DBX.ancienne(), // celle qui a donné ce jeton
+  total:()=>{const t=DBX.tok();return!!(t&&t.k&&t.k===DBX.neuve);},
+  vieux:()=>{const t=DBX.tok();return!!(DBX.neuve&&t&&t.k!==DBX.neuve);},
   redir:()=>location.origin+location.pathname,
 };
+// Dans l'app, les chemins restent « /Videos/… ». Avec l'accès complet, ils sont traduits ici, et seuls ces deux dossiers sont permis.
+const DAPP='/Applications/Muscu Lucas (1)',DVID='/Vie privée/Muscu/Suivi/Suivi vidéo',dans=(p,d)=>p.toLowerCase().startsWith(d.toLowerCase()+'/');
+function reel(p){
+  if(typeof p!=='string'||!p.startsWith('/')||p.split('/').some(x=>x==='..'||x==='.'))throw new Error('chemin refusé');if(!DBX.total()||dans(p,DAPP)||dans(p,DVID))return p;
+  if(dans(p,'/Videos')&&!p.endsWith('.squelette.json'))return DVID+p.slice(7);
+  if(dans(p,'/Videos')||dans(p,'/Photos')||p===FILE)return DAPP+p;
+  throw new Error('chemin refusé');}
+const virtuel=p=>typeof p!=='string'?p:dans(p,DVID)?'/Videos'+p.slice(DVID.length):dans(p,DAPP)?p.slice(DAPP.length):p;
+const reelArg=a=>!a?a:{...a,...(a.path!=null?{path:reel(a.path)}:{}),...(a.commit?{commit:{...a.commit,path:reel(a.commit.path)}}:{})};
 const b64=buf=>btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 async function connect(){
-  const k=DBX.key();
+  const k=DBX.key();localStorage.setItem('muscu-pkce-k',k);
   const v=b64(crypto.getRandomValues(new Uint8Array(48)));localStorage.setItem('muscu-pkce',v);
   const ch=b64(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v)));
   location.href='https://www.dropbox.com/oauth2/authorize?'+new URLSearchParams({client_id:k,response_type:'code',code_challenge:ch,
@@ -2204,9 +2218,9 @@ async function oauthReturn(){
   if(!code){toast('Connexion Dropbox annulée.');return;}
   try{
     const r=await fetch('https://api.dropboxapi.com/oauth2/token',{method:'POST',body:new URLSearchParams({code,grant_type:'authorization_code',
-      client_id:DBX.key(),code_verifier:localStorage.getItem('muscu-pkce'),redirect_uri:DBX.redir()})});
+      client_id:localStorage.getItem('muscu-pkce-k')||DBX.key(),code_verifier:localStorage.getItem('muscu-pkce'),redirect_uri:DBX.redir()})});
     const j=await r.json();if(!r.ok)throw j;
-    DBX.set({access:j.access_token,refresh:j.refresh_token,exp:Date.now()+j.expires_in*1000});render();
+    DBX.set({access:j.access_token,refresh:j.refresh_token,exp:Date.now()+j.expires_in*1000,k:localStorage.getItem('muscu-pkce-k')||DBX.key()});localStorage.removeItem('muscu-pkce-k');render();
     localStorage.removeItem('muscu-pkce');
     toast('Dropbox connecté.');await restore(false);
   }catch(e){toast('Connexion Dropbox impossible.','Réessayer',connect);}
@@ -2215,7 +2229,7 @@ function expired(){render();toast('Connexion Dropbox expirée.','Se reconnecter'
 async function access(){
   const t=DBX.tok();if(!t)return null;
   if(Date.now()<t.exp-60000)return t.access;
-  const r=await fetch('https://api.dropboxapi.com/oauth2/token',{method:'POST',body:new URLSearchParams({grant_type:'refresh_token',refresh_token:t.refresh,client_id:DBX.key()})});
+  const r=await fetch('https://api.dropboxapi.com/oauth2/token',{method:'POST',body:new URLSearchParams({grant_type:'refresh_token',refresh_token:t.refresh,client_id:DBX.cleDe(t)})});
   if(r.status===400||r.status===401){localStorage.removeItem('muscu-dbx');expired();return null;}
   if(!r.ok)throw new Error('reseau');
   const j=await r.json();t.access=j.access_token;t.exp=Date.now()+j.expires_in*1000;DBX.set(t);return t.access;
@@ -2225,7 +2239,7 @@ const ascii=t=>t.replace(/[\u007f-\uffff]/g,c=>'\\u'+c.charCodeAt(0).toString(16
 async function api(url,arg,body,plus){
   for(let i=0;i<2;i++){
     const a=await access();if(!a)return null;
-    const h={Authorization:'Bearer '+a,'Dropbox-API-Arg':ascii(JSON.stringify(arg))};
+    const h={Authorization:'Bearer '+a,'Dropbox-API-Arg':ascii(JSON.stringify(reelArg(arg)))};
     if(body!=null)h['Content-Type']='application/octet-stream';
     const r=await fetch(url,{method:'POST',headers:h,body,...plus});
     if(r.status!==401)return r;
@@ -2365,7 +2379,7 @@ async function ecran(){
 setInterval(ecran,60000);document.addEventListener('visibilitychange',ecran);document.addEventListener('click',()=>setTimeout(ecran,50));
 
 render();
-oauthReturn().then(()=>sync()).then(recoit);
+oauthReturn().then(()=>{if(DBX.vieux())toast('Nouveau dossier pour tes vidéos.','Autoriser',connect);return sync();}).then(recoit);
 if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{});let had=!!navigator.serviceWorker.controller,done=false;
   navigator.serviceWorker.addEventListener('message',e=>{if(e.data==='maj'){if(performance.now()<8000&&!vidOccupe()&&!document.querySelector('input:focus')){save();location.reload();}else toast('Mise à jour prête : elle s\'appliquera à la prochaine ouverture.');}});
   navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!done&&!vidOccupe()){done=true;save();location.reload();}});}
