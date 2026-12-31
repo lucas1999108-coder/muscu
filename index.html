@@ -286,6 +286,9 @@ input::placeholder{color:#8a8a8a}
 //   segment   degrés de mouvement du bras ou de la cuisse pendant une rep ; colle = écart au buste
 //   buste     degrés de balancement du buste pendant une rep
 //   regulier  écart entre les reps (0.1 = 10 %)
+//   verrou    genoux tendus à fond ET arrêtés : angle et arrêt en secondes
+//   glisse    déplacement du bassin pendant une rep, en part de la longueur du buste
+// seule = une seule vue possible, sansNote = reps et secondes seulement, montee = note et reps voulues avant de monter le poids
 const REGLES={
   // ---- Curls (appels du 30/12/2026)
   curl:{noms:['curl','curl poulie','curl marteau cuff','reverse curl poulie'],
@@ -323,8 +326,9 @@ const REGLES={
       buste:{ok:6,nul:20,poids:40,t:'Élan du buste',d:'Ne te balance pas',seg:'buste',source:'provisoire'},
       regulier:{ok:.06,nul:.5,poids:10,t:'Reps irrégulières',d:'Garde le même rythme',seg:'membre',source:'provisoire'},
     }},
-  // ---- Leg extension : pas encore vue avec Lucas
-  legext:{noms:['leg extension'],
+  // ---- Séance Jambes (demandée par Lucas le 31/12/2026). Tous les seuils sont choisis par Claude, sauf indication.
+  // Leg extension : maintien en haut demandé par Lucas ; la durée d'une seconde est choisie par Claude
+  legext:{noms:['leg extension'],provisoire:true,montee:{note:80,reps:9},
     camera:'Téléphone sur le côté, hauteur de genou, immobile',vue:'profil',angle:['hanche','genou','cheville'],sens:1,ampMin:30,
     utiles:['hanche','genou','cheville'],autres:['epaule'],segment:['hanche','genou'],membre:'Jambe cachée',
     face:{ // mesures de face : jamais de note, seulement un point à corriger
@@ -334,9 +338,56 @@ const REGLES={
       contracte:{ok:160,nul:128,poids:42,t:'Jambes pas tendues',d:'Monte plus haut',seg:'membre',source:'provisoire'},
       depart:{ok:102,nul:130,poids:36,t:'Descente trop courte',d:'Descends plus bas',seg:'membre',source:'provisoire'},
       retour:{min:2,nulMin:.6,max:4,nulMax:8,poids:45,poidsLent:12,t:'Descente trop rapide',d:'Plus lent',tLent:'Descente trop lente',dLent:'Plus rapide',seg:'membre',source:'provisoire'},
+      arret:{ok:.8,nul:.2,angle:155,poids:15,t:'Maintien trop court',d:'Tiens 1 seconde jambe tendue',seg:'membre',source:'lucas~'},
       segment:{ok:8,nul:25,poids:30,t:'Cuisses qui décollent',d:'Reste assis au fond',seg:'segment',source:'provisoire'},
       buste:{ok:6,nul:20,poids:40,t:'Élan du buste',d:'Garde le dos collé',seg:'buste',source:'provisoire'},
       regulier:{ok:.06,nul:.5,poids:10,t:'Reps irrégulières',d:'Garde le même rythme',seg:'membre',source:'provisoire'},
+    }},
+  presse:{noms:['grosse presse','presse','presse a cuisses'],provisoire:true,seule:true,departHaut:true,dosAvant:true,mots:['Poussée','Descente'],
+    camera:'Téléphone sur le côté, hauteur du siège, immobile. Pas de disque devant le genou',vue:'profil',angle:['hanche','genou','cheville'],sens:1,ampMin:30,
+    utiles:['hanche','genou','cheville'],autres:['epaule'],segment:['hanche','genou'],membre:'Jambe cachée',
+    criteres:{
+      depart:{ok:95,nul:125,poids:45,t:'Descente trop courte',d:'Descends plus bas',seg:'membre',source:'provisoire'},
+      buste:{ok:5,nul:15,poids:40,t:'Bassin qui décolle',d:'Descends un peu moins',seg:'buste',source:'provisoire'},
+      retour:{min:2,nulMin:.6,max:4,nulMax:8,poids:45,poidsLent:15,t:'Descente trop rapide',d:'Plus lent',tLent:'Descente trop lente',dLent:'Plus rapide',seg:'membre',source:'provisoire'},
+      contracte:{ok:155,nul:130,poids:20,t:'Poussée trop courte',d:'Pousse plus loin',seg:'membre',source:'provisoire'},
+      verrou:{angle:173,arret:.3,poids:15,t:'Genoux verrouillés',d:'Garde-les un peu pliés',seg:'membre',source:'provisoire'},
+      regulier:{ok:.06,nul:.5,poids:10,t:'Reps irrégulières',d:'Garde le même rythme',seg:'membre',source:'provisoire'},
+    }},
+  // Machine assise (dit par Lucas)
+  legcurl:{noms:['leg curl','leg curl assis'],provisoire:true,seule:true,mots:['Flexion','Retour'],
+    camera:'Téléphone sur le côté, hauteur de genou, immobile',vue:'profil',angle:['hanche','genou','cheville'],sens:-1,ampMin:30,
+    utiles:['hanche','genou','cheville'],autres:['epaule'],segment:['hanche','genou'],membre:'Jambe cachée',
+    criteres:{
+      depart:{ok:155,nul:125,poids:45,t:'Retour trop court',d:'Tends plus les jambes',seg:'membre',source:'provisoire'},
+      contracte:{ok:90,nul:120,poids:35,t:'Flexion trop courte',d:'Plie plus les genoux',seg:'membre',source:'provisoire'},
+      retour:{min:2,nulMin:.6,max:4,nulMax:8,poids:45,poidsLent:12,t:'Retour trop rapide',d:'Plus lent',tLent:'Retour trop lent',dLent:'Plus rapide',seg:'membre',source:'provisoire'},
+      segment:{ok:8,nul:25,poids:35,t:'Cuisses qui décollent',d:'Règle le boudin plus bas',seg:'segment',source:'provisoire'},
+      glisse:{ok:.08,nul:.25,poids:30,t:'Bassin qui glisse',d:'Recule au fond du siège',seg:'buste',source:'provisoire'},
+      buste:{ok:6,nul:20,poids:35,t:'Élan du buste',d:'Garde le dos collé',seg:'buste',source:'provisoire'},
+      arret:{ok:.2,nul:.05,poids:5,t:'Pas d\'arrêt jambe pliée',d:'Marque un petit arrêt',seg:'membre',source:'provisoire'},
+      regulier:{ok:.06,nul:.5,poids:10,t:'Reps irrégulières',d:'Garde le même rythme',seg:'membre',source:'provisoire'},
+    }},
+  // De face, écart entre les genoux. ouvre et ferme : part de la meilleure rep de la série
+  adducteur:{noms:['adducteur','adducteurs'],provisoire:true,seule:true,sansNote:true,mesure:'genoux',mots:['Fermeture','Ouverture'],
+    camera:'Téléphone pile en face, hauteur de genou, immobile',vue:'face',angle:['hanche','genou','cheville'],sens:-1,ampMin:30,
+    utiles:['hanche','genou'],autres:[],segment:['hanche','genou'],membre:'Genou caché',
+    criteres:{
+      ouvre:{ok:.85,nul:.5,poids:40,t:'Ouverture qui raccourcit',d:'Ouvre autant à chaque rep',seg:'segment',source:'provisoire'},
+      ferme:{ok:.85,nul:.5,poids:40,t:'Fermeture qui raccourcit',d:'Ferme jusqu\'au bout',seg:'segment',source:'provisoire'},
+      retour:{min:2,nulMin:.6,max:4,nulMax:8,poids:45,poidsLent:12,t:'Ouverture trop rapide',d:'Ne laisse pas la machine t\'ouvrir',tLent:'Ouverture trop lente',dLent:'Plus rapide',seg:'segment',source:'provisoire'},
+      arret:{ok:.2,nul:.05,poids:5,t:'Pas d\'arrêt fermé',d:'Marque un petit arrêt',seg:'segment',source:'provisoire'},
+      symetrie:{ok:.15,nul:.4,poids:30,t:'Un côté travaille moins',d:'Serre les deux pareil',seg:'segment',source:'provisoire'},
+    }},
+  // Angle de la cheville. ampli : part de la meilleure rep. bas : arrêt en position étirée. plie : mouvement du genou en degrés
+  mollets:{noms:['mollets','mollet'],provisoire:true,seule:true,sansNote:true,
+    camera:'Téléphone sur le côté, au niveau du pied, tout le corps dans le cadre',vue:'profil',angle:['genou','cheville','pointe'],sens:1,ampMin:14,seuil:9,
+    utiles:['genou','cheville','pointe'],autres:['hanche','epaule'],segment:['genou','cheville'],membre:'Pied caché',
+    criteres:{
+      ampli:{ok:.8,nul:.45,poids:40,t:'Amplitude qui raccourcit',d:'Descends et monte à fond',seg:'membre',source:'provisoire'},
+      bas:{ok:.55,nul:.2,poids:35,t:'Rebond en bas',d:'Arrête-toi 1 seconde en bas',seg:'membre',source:'provisoire'},
+      retour:{min:2,marge:.55,nulMin:.5,max:3,nulMax:6,poids:30,poidsLent:8,t:'Descente trop rapide',d:'Plus lent : 2 à 3 secondes',tLent:'Descente trop lente',dLent:'Plus rapide : 2 à 3 secondes',seg:'membre',source:'provisoire'},
+      plie:{ok:10,nul:35,poids:35,t:'Tu pousses avec les genoux',d:'Garde-les fixes',seg:'segment',source:'provisoire'},
     }},
 };
 // Consigne des exos sans règles
@@ -351,7 +402,7 @@ if(typeof module!=='undefined')module.exports={REGLES,BAISSE};
 // ================= Analyse d'une série filmée, à partir des points du corps =================
 // Aucun accès à l'écran ni au réseau : F = [{t, p, lum}], p = 33 points [x, y, visibilité] en pixels, ou null si personne.
 const ANA=(()=>{
-  const PT={epaule:[11,12],coude:[13,14],poignet:[15,16],hanche:[23,24],genou:[25,26],cheville:[27,28]};
+  const PT={epaule:[11,12],coude:[13,14],poignet:[15,16],hanche:[23,24],genou:[25,26],cheville:[27,28],talon:[29,30],pointe:[31,32]};
   const PAS=1/15; // une image toutes les 67 ms
   const med=a=>{if(!a.length)return NaN;const b=[...a].sort((x,y)=>x-y),n=b.length>>1;return b.length%2?b[n]:(b[n-1]+b[n])/2;};
   const moy=a=>a.reduce((x,y)=>x+y,0)/a.length;
@@ -413,7 +464,7 @@ const ANA=(()=>{
   const vitesse=(s,N)=>s.map((_,i)=>(s[Math.min(N-1,i+1)]-s[Math.max(0,i-1)])/((Math.min(N-1,i+1)-Math.max(0,i-1))*PAS));
   // Reps : bas, haut, bas. place(i) dit si le corps est à sa place à ce moment
   function trouve(s,R,place){
-    const P=Math.max(18,R.ampMin*.5),tr=tournants(s,P);let C=[];
+    const P=R.seuil||Math.max(18,R.ampMin*.5),tr=tournants(s,P);let C=[];
     tr.forEach((q,k)=>{if(!q.h||!k)return;const a=tr[k-1].i,b=tr[k+1]?tr[k+1].i:null,m=s[q.i]-s[a],d=b==null?0:s[q.i]-s[b];C.push({a,h:q.i,b,amp:Math.max(m,d),m,d});});
     if(!C.some(r=>r.amp>=R.ampMin))return{L:[],demis:0};
     let bouge=null;if(place){const G=place(C.filter(r=>r.amp>=R.ampMin)),g=Math.max(...G.map(r=>r.amp)),pres=r=>G.some(q=>Math.min(Math.abs(q.a-(r.b??r.h)),Math.abs(r.a-(q.b??q.h)))*PAS<3);
@@ -444,7 +495,15 @@ const ANA=(()=>{
       if(dans&&i&&f.t-F[i-1].t>.25)return refus('saccade',f.t,{cote:c});}
     return tot>Math.max(2,nb*.06)?refus(lum<45?'sombre':nom(),q0,{cote:c}):null;}
 
+  // Presse : on part jambes tendues. La poussée qui débloque le chariot n'est pas une rep, et la dernière descente (chariot reposé) non plus.
+  function departHaut(X,s){
+    const fixe=q=>{let i=q.i0;while(i>0&&Math.abs(s[i-1]-s[q.i0])<8)i--;return{t:(q.i0-i)*PAS,debut:i===0};};
+    if(X.length>1){const q=X[0],z=fixe(q),r=X.slice(1);if(z.debut||Math.abs(q.bas-med(r.map(x=>x.bas)))>12&&q.amp<med(r.map(x=>x.amp))-12||z.t>2&&z.t>2*Math.max(.5,...r.map(x=>fixe(x).t)))X.shift();}
+    const d=X[X.length-1];d.desc=null;d.arret=null;d.e0=d.e1=undefined;return X;}
+
   function analyse(F0,R,o={}){
+    if(R.mesure==='genoux')return analyseGenoux(F0,R,o);
+    if(R.seule&&o.vue&&o.vue!==R.vue)return refus(R.vue);
     if(o.vue==='face')return analyseFace(F0,R,o);
     const cache=!!o.cache;
     if(!F0.length)return refus('lecture');
@@ -482,7 +541,7 @@ const ANA=(()=>{
       const reste=C.filter(r=>Math.hypot(cx[r.h]-mx,cy[r.h]-my)<tors*.5);return reste.length?reste:C;});
     if(!L.length)return defaut()||refus('zero');
     if(dep!=null)return refus('bouge',T0+dep*PAS,{cote:c});
-    const X=phases(s,v,N,A,L);
+    const X=phases(s,v,N,A,L);if(R.departHaut)departHaut(X,s);
 
     const d0=X[0].i0,d1=X[X.length-1].e1??X[X.length-1].i1,t0=T0+d0*PAS,t1=T0+d1*PAS,mx=med(cx.slice(d0,d1+1)),my=med(cy.slice(d0,d1+1));
     const place=f=>{if(!f.p)return true;const p=pt(f,'epaule'),h=cache?p:pt(f,'hanche');return Math.hypot((p[0]+h[0])/2-mx,(p[1]+h[1])/2-my)<tors*.5;};
@@ -499,12 +558,17 @@ const ANA=(()=>{
     const manque=(k,a)=>R.sens*(k==='contracte'?1:-1)>0?a.map(z=>gravite(-z,-K[k].ok,-K[k].nul)):a.map(z=>gravite(z,K[k].ok,K[k].nul));
     if(K.contracte)note('contracte',manque('contracte',X.map(q=>q.haut)));
     if(K.depart)note('depart',manque('depart',nr>1?entre.map(q=>q.bas):[X[0].bas]));
-    if(K.retour){const Z=K.retour;note('retour',desc.map(q=>gravite(-q.desc,-(Z.min-.25),-Z.nulMin)));note('lent',desc.map(q=>gravite(q.desc,Z.max+.2,Z.nulMax)),Z.poidsLent);}
+    if(K.retour){const Z=K.retour;note('retour',desc.map(q=>gravite(-q.desc,-(Z.min-(Z.marge||.25)),-Z.nulMin)));note('lent',desc.map(q=>gravite(q.desc,Z.max+.2,Z.nulMax)),Z.poidsLent);}
     if(K.trait)note('trait',X.map((q,k)=>{const am=s[q.i1]-s[q.i0],mv=am/Math.max(PAS,q.monte);let z=0,arr=0,quart=q.i1;
       for(let i=q.i0;i<=q.i1;i++){const pr=(s[i]-s[q.i0])/am;if(pr>=.25&&quart===q.i1)quart=i;if(pr>.12&&pr<.85&&v[i]<.15*mv){z++;arr=Math.max(arr,z);}else z=0;}
       q.palier=arr*PAS>=.25;q.mou=(quart-q.i0)/Math.max(1,q.i1-q.i0)>.55;
       return(q.palier?1:q.mou?.6:0)*(nr>2&&k>=nr-2?.3:1);})); // fin de série : ralentir est normal
-    if(K.arret)note('arret',X.filter(q=>q.arret!=null).map(q=>gravite(-q.arret,-K.arret.ok,-K.arret.nul)));
+    // angle : l'arrêt ne compte que si le membre est assez tendu (maintien de la leg extension)
+    if(K.arret)note('arret',X.filter(q=>q.arret!=null).map(q=>K.arret.angle&&q.haut<K.arret.angle?1:gravite(-q.arret,-K.arret.ok,-K.arret.nul)));
+    if(K.verrou)note('verrou',X.filter(q=>q.arret!=null).map(q=>(q.verrou=q.haut>=K.verrou.angle&&q.arret>=K.verrou.arret)?1:0));
+    if(K.bas)note('bas',entre.filter((q,k)=>X[k].e1!=null).map(q=>{const w=X[X.indexOf(q)-1];q.pause=(q.i0-w.e1)*PAS;return gravite(-q.pause,-K.bas.ok,-K.bas.nul);}));
+    if(K.ampli&&nr>1){const best=qt(X.map(q=>q.amp),.9);note('ampli',X.map(q=>gravite(-q.amp/best,-K.ampli.ok,-K.ampli.nul)));}
+    if(K.ampli&&demis>1)pen.ampli=Math.max(pen.ampli||0,K.ampli.poids*Math.min(1,demis/3)); // reps devenues trop courtes pour compter
     if(K.relache)note('relache',entre.map((q,k)=>{const w=X[k],st=w.e1!=null?(q.i0-w.e1)*PAS:0;q.relache=q.bas>=K.relache.angle&&st>=K.relache.arret;return q.relache?1:0;}));
     // Hanche cachée : le balancement se lit sur l'épaule, avec une longueur de buste estimée depuis le bras
     const parBras=!autres&&R.segment[0]==='epaule',tb=1.6*lg[0],ex=parBras?grille(f=>pt(f,'epaule')[0]):null;
@@ -514,17 +578,23 @@ const ANA=(()=>{
       if(b)q.colle=Math.abs(med(z.map((x,i)=>Math.abs(ecartA(x-b[i],180)))));});
     if(K.buste&&B)note('buste',X.map(q=>gravite(q.buste,K.buste.ok,K.buste.nul)));
     if(K.segment)note('segment',X.map(q=>Math.max(gravite(q.seg,K.segment.ok,K.segment.nul),K.segment.colle&&q.colle!=null?gravite(q.colle,K.segment.colle,K.segment.colleNul):0)));
+    // Bassin qui glisse sur le siège, en part de la longueur du buste. Cuisse et bassin disent souvent la même chose : seul le pire compte.
+    if(K.glisse&&autres){const hx=grille(f=>pt(f,'hanche')[0]),hy=grille(f=>pt(f,'hanche')[1]);note('glisse',X.map(q=>{q.glisse=Math.hypot(bal(tranche(hx,q)),bal(tranche(hy,q)))/tors;return gravite(q.glisse,K.glisse.ok,K.glisse.nul);}));
+      if(pen.glisse&&pen.segment)delete pen[pen.glisse>pen.segment?'segment':'glisse'];}
+    // Mollets : le genou ne doit pas aider
+    if(K.plie&&autres){const g=grille(f=>coin(pt(f,'hanche'),pt(f,'genou'),pt(f,'cheville')));note('plie',X.map(q=>{q.plie=bal(tranche(g,q));return gravite(q.plie,K.plie.ok,K.plie.nul);}));}
     if(K.regulier&&nr>2){const cv=a=>{const m=med(a);return m?med(a.map(z=>Math.abs(z-m)))*1.5/m:0;};note('regulier',[gravite(Math.max(cv(X.map(q=>q.amp)),desc.length>2?cv(desc.map(q=>q.desc)):0),K.regulier.ok,K.regulier.nul)]);}
 
     // Le pire défaut compte en entier, les suivants de moins en moins : sinon trois petits écarts donneraient zéro
     const total=Object.values(pen).sort((a,b)=>b-a).reduce((a,p,i)=>a+p*[1,.65,.45,.3][Math.min(i,3)],0),nt=Math.round(lim(100-total,0,100));
     // Un seul point rouge : celui qui coûte le plus. L'arrêt et le relâchement ne passent devant que s'ils sont seuls.
-    const pr=Object.entries(pen).filter(([,p])=>p>=2).sort((a,b)=>b[1]-a[1])[0];
+    let pr=Object.entries(pen).filter(([,p])=>p>=2).sort((a,b)=>b[1]-a[1])[0];
+    if(R.dosAvant&&pr&&pr[0]==='depart'&&pen.buste>=2)pr=['buste',pen.buste]; // jamais « descends plus bas » si le bassin décolle déjà
     let rouge=null;if(pr){const l=pr[0]==='lent',z=K[l?'retour':pr[0]];rouge={c:pr[0],t:l?z.tLent:z.t,d:l?z.dLent:z.d,seg:z.seg};}
     const r1=x=>Math.round(x*10)/10;
-    return{ok:true,note:nt===100&&total>.3?99:nt,raison:null,cote:c,n:nr,demis,rouge,fiab:cache?'moyenne':'bonne',pasvu:K.buste&&!B?'Buste':null,pen:Object.fromEntries(Object.entries(pen).map(([k,p])=>[k,r1(p)])),
+    return{ok:true,note:R.sansNote?null:nt===100&&total>.3?99:nt,raison:R.sansNote?'reps':null,cote:c,n:nr,demis,rouge,fiab:cache||R.sansNote?'moyenne':'bonne',pasvu:K.buste&&!B?'Buste':null,pen:Object.fromEntries(Object.entries(pen).map(([k,p])=>[k,r1(p)])),
       reps:X.map(q=>[r1(q.monte),q.desc==null?null:r1(q.desc),Math.round(q.amp)]),amp:Math.round(med(X.map(q=>q.amp))),debut:r1(t0),fin:r1(t1),
-      detail:X.map(q=>({bas:Math.round(q.bas),haut:Math.round(q.haut),monte:q.monte,desc:q.desc,arret:q.arret,buste:q.buste,seg:q.seg,colle:q.colle,palier:q.palier,mou:q.mou,relache:q.relache}))};
+      detail:X.map(q=>({bas:Math.round(q.bas),haut:Math.round(q.haut),monte:q.monte,desc:q.desc,arret:q.arret,buste:q.buste,seg:q.seg,colle:q.colle,palier:q.palier,mou:q.mou,relache:q.relache,verrou:q.verrou,pause:q.pause,glisse:q.glisse,plie:q.plie}))};
   }
   // ---- De face : la flexion ne se voit pas, donc jamais de note. On compte les reps et les secondes avec la hauteur de la main
   // (ou du pied), et on regarde ce que la face montre vraiment : gauche contre droite, coudes ou genoux qui partent sur le côté.
@@ -570,6 +640,40 @@ const ANA=(()=>{
     return{ok:true,note:null,raison:'vue',cote:k[1]&&!k[0]?1:0,n:mode==='alterne'?Math.max(k[0],k[1]):X.length,demis,rouge,fiab:null,pen,mode,amp:null,face:{mode,sym:sym==null?null:Math.round(sym*100),ecart:Math.round(ec)},
       reps:X.map(q=>[r1(q.monte),q.desc==null?null:r1(q.desc),Math.round(q.amp)]),debut:r1(t0),fin:r1(t1)};
   }
+  // ---- Adducteur : de face, avec l'écart entre les genoux (en largeurs de hanches). Pas de note : chaque rep est comparée à la meilleure.
+  function analyseGenoux(F,R,o={}){
+    if(o.vue&&o.vue!=='face')return refus('face');
+    if(!F.length)return refus('lecture');const n=F.length,V=F.filter(f=>f.p),lum=med(F.map(f=>f.lum==null?128:f.lum)),larg=o.w||1e9,haut=o.h||1e9,E=40; // E : met l'écart à la même échelle que des degrés
+    if(n>1&&(F[n-1].t-F[0].t)/(n-1)>.12)return refus('saccade');
+    if(V.length<n*.25||V.length<8)return refus(lum<45?'sombre':'personne');
+    const P2=(f,q,c)=>f.p[PT[q][c]],mil=(f,q)=>[(P2(f,q,0)[0]+P2(f,q,1)[0])/2,(P2(f,q,0)[1]+P2(f,q,1)[1])/2],tors=med(V.map(f=>d2(mil(f,'epaule'),mil(f,'hanche'))))||1;
+    const ouvert=L=>med(L.map(f=>Math.abs(f.p[11][0]-f.p[12][0])))/tors;if(ouvert(V)<.42)return refus('face');
+    const hl=med(V.map(f=>Math.abs(P2(f,'hanche',0)[0]-P2(f,'hanche',1)[0])))||1;
+    const mal=F.map((f,i)=>{if(!f.p)return'perdu';const pts=['hanche','genou'].flatMap(q=>[0,1].map(c=>[P2(f,q,c),q,c]));
+      for(const[p]of pts)if(p[0]<0||p[1]<0||p[0]>larg||p[1]>haut)return'cadre';
+      for(const[p]of pts)if(p[2]<.5)return'cache';
+      const g=F[i-1];if(g&&g.p){const dt=Math.max(1,(f.t-g.t)/PAS);for(const[p,q,c]of pts)if(d2(p,P2(g,q,c))>tors*.4*dt)return'saut';}
+      return'';});
+    const{T0,N,grille}=regle(F,mal),cx=grille(f=>mil(f,'hanche')[0]),cy=grille(f=>mil(f,'hanche')[1]);if(!cx)return refus('perdu');
+    const A=grille(f=>Math.abs(P2(f,'genou',0)[0]-P2(f,'genou',1)[0])/hl*E),s=A.map(v=>-v),v=vitesse(s,N);
+    const w=mal.filter(Boolean),raison=()=>w.length>=3?refus(lum<45?'sombre':w[0],F[mal.findIndex(Boolean)].t):null;
+    const T=trouve(s,R,C=>{if(!C.length)return C;const mx=med(C.map(r=>cx[r.h])),my=med(C.map(r=>cy[r.h])),k=C.filter(r=>Math.hypot(cx[r.h]-mx,cy[r.h]-my)<tors*.5);return k.length?k:C;});
+    if(T.bouge!=null)return raison()||refus('bouge',T0+T.bouge*PAS);if(!T.L.length)return raison()||refus('zero');
+    const X=phases(s,v,N,A,T.L),d0=X[0].i0,d1=X[X.length-1].e1??X[X.length-1].i1,t0=T0+d0*PAS,t1=T0+d1*PAS,mx=med(cx.slice(d0,d1+1)),my=med(cy.slice(d0,d1+1));
+    const ko=perte(F,mal,t0,t1,f=>!f.p||Math.hypot(mil(f,'hanche')[0]-mx,mil(f,'hanche')[1]-my)<tors*.5,lum,0);if(ko)return ko;
+    if(ouvert(F.filter(f=>f.p&&f.t>=t0&&f.t<=t1))<.42)return refus('face');
+    const K=R.criteres,pen={},note=(k,a,poids)=>{if(!a.length)return;const g=.6*moy(a)+.4*Math.max(...a);if(g>0)pen[k]=g*(poids??K[k].poids);};
+    const op=qt(X.map(q=>q.bas),.9),fe=qt(X.map(q=>q.haut),.1),et=Math.max(1,op-fe),de=X.filter(q=>q.desc!=null),Z=K.retour;
+    if(X.length>1){note('ouvre',X.slice(1).map(q=>gravite(-(q.bas-fe)/et,-K.ouvre.ok,-K.ouvre.nul)));note('ferme',X.map(q=>gravite(-(op-q.haut)/et,-K.ferme.ok,-K.ferme.nul)));}
+    if(T.demis>1)pen.ferme=Math.max(pen.ferme||0,K.ferme.poids*Math.min(1,T.demis/3));
+    note('retour',de.map(q=>gravite(-q.desc,-(Z.min-.25),-Z.nulMin)));note('lent',de.map(q=>gravite(q.desc,Z.max+.2,Z.nulMax)),Z.poidsLent);
+    note('arret',X.filter(q=>q.arret!=null).map(q=>gravite(-q.arret,-K.arret.ok,-K.arret.nul)));
+    // Chemin de chaque genou par rapport au milieu du bassin
+    const ch=[0,1].map(c=>{const g=grille(f=>Math.abs(P2(f,'genou',c)[0]-mil(f,'hanche')[0])).slice(d0,d1+1);return qt(g,.95)-qt(g,.05);}),sym=Math.abs(ch[0]-ch[1])/(Math.max(...ch)||1);note('symetrie',[gravite(sym,K.symetrie.ok,K.symetrie.nul)]);
+    const pr=Object.entries(pen).filter(([,p])=>p>=2).sort((x,y)=>y[1]-x[1])[0],r1=x=>Math.round(x*10)/10;let rouge=null;if(pr){const l=pr[0]==='lent',y=K[l?'retour':pr[0]];rouge={c:pr[0],t:l?y.tLent:y.t,d:l?y.dLent:y.d,seg:y.seg};}
+    return{ok:true,note:null,raison:'reps',cote:ch[0]<=ch[1]?0:1,n:X.length,demis:T.demis,rouge,fiab:'moyenne',pen,amp:null,face:{mode:'deux',sym:Math.round(sym*100)},
+      reps:X.map(q=>[r1(q.monte),q.desc==null?null:r1(q.desc),Math.round(q.amp)]),debut:r1(t0),fin:r1(t1)};
+  }
   return{analyse,PT,PAS,coin};
 })();
 if(typeof module!=='undefined')module.exports=ANA;
@@ -602,8 +706,10 @@ const regleDe=x=>x?REGLES[cleRegle(x.name)||x.regle]||null:null;
 const vTous=()=>vidOk(D.videos),vPar=id=>vTous().find(v=>v.id===id);
 const nomV=v=>D.exercises[v.exo]?D.exercises[v.exo].name:v.nom||'Exo';
 const TYPES={top:'Top set',back:'Back off',fixe:'Série'};
+// exo qui ne se filme que d'un côté : la vue est imposée, puis le choix de Lucas revient pour l'exo suivant
+const vueVF=()=>{const R=regleDe(D.exercises[VF.exo]);if(R&&R.seule){if(!VF.libre)VF.libre=VF.vue;VF.vue=R.vue;}else if(VF.libre){VF.vue=VF.libre;VF.libre='';}};
 // poids unique : pas de top set ni de back off à choisir
-const typeVF=()=>{const f=!!(D.exercises[VF.exo]||{}).fixe;if(f)VF.type='fixe';else if(VF.type==='fixe')VF.type='top';};
+const typeVF=()=>{vueVF();const f=!!(D.exercises[VF.exo]||{}).fixe;if(f)VF.type='fixe';else if(VF.type==='fixe')VF.type='top';};
 function vMaj(id,q){const v=vPar(id);if(!v)return null;Object.assign(v,q,{maj:Date.now()});D.pending=true;save();return v;}
 
 // ---------- Stockage sur le téléphone (IndexedDB) : vidéos, squelettes, file d'envoi ----------
@@ -733,7 +839,7 @@ const resume=r=>({face:r.face||null,pasvu:r.pasvu||null,etat:'fini',note:r.note?
 function emballe(F,w,h){const P=new Int16Array(F.length*99);F.forEach((f,i)=>{for(let k=0;k<33;k++){const q=f.p&&f.p[k],o=i*99+k*3;P[o]=q?Math.max(-32000,Math.min(32000,Math.round(q[0]*16))):0;P[o+1]=q?Math.max(-32000,Math.min(32000,Math.round(q[1]*16))):0;P[o+2]=q?Math.round(q[2]*1000):-1;}});return{w,h,t:F.map(f=>Math.round(f.t*1000)),lum:F.map(f=>Math.round(f.lum??128)),P};}
 const corpsA=(s,i)=>i>=s.t.length||s.P[i*99+2]<0?null:Array.from({length:33},(_,k)=>{const o=i*99+k*3;return[s.P[o]/16,s.P[o+1]/16,s.P[o+2]/1000];});
 const deballe=s=>s.t.map((t,i)=>({t:t/1000,lum:s.lum?s.lum[i]:128,p:corpsA(s,i)}));
-const LIENS=[[11,13],[13,15],[12,14],[14,16],[11,12],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28]],NOEUDS=[...new Set(LIENS.flat())];
+const LIENS=[[11,13],[13,15],[12,14],[14,16],[11,12],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[27,29],[29,31],[27,31],[28,30],[30,32],[28,32]],NOEUDS=[...new Set(LIENS.flat())];
 // Traits sur le corps ; mal = {seg, R, cote} : le morceau à corriger passe en rouge
 function squelette(g,p,W,H,mal){if(!p)return;const e=Math.max(W,H)/150;let rg=[];
   if(mal&&mal.R){const c=mal.cote||0,q=k=>ANA.PT[k][c],A=mal.R.angle;rg=mal.seg==='buste'?[[q('epaule'),q('hanche')]]:mal.seg==='segment'?[[q(mal.R.segment[0]),q(mal.R.segment[1])]]:[[q(A[0]),q(A[1])],[q(A[1]),q(A[2])]];}
@@ -743,7 +849,7 @@ function squelette(g,p,W,H,mal){if(!p)return;const e=Math.max(W,H)/150;let rg=[]
   const roug=new Set(rg.flat());g.lineWidth=e*.5;NOEUDS.forEach(k=>{if(!vu(k)&&!roug.has(k))return;g.beginPath();g.arc(p[k][0],p[k][1],e*1.05,0,7);g.fillStyle=roug.has(k)?'#ff3b2f':'#fff';g.strokeStyle='#000';g.fill();g.stroke();});}
 
 // ---------- Pages ----------
-const ligneVideo=(v,sansDate)=>`<button class="vl" data-act="video" data-id="${esc(v.id)}">${IMG.get(v.id)?`<span class="mi" style="background-image:url(${IMG.get(v.id)})"></span>`:`<span class="mi" data-img="${esc(v.id)}">${VI.cam}</span>`}<span class="nm">${esc(nomV(v))}<small>${sansDate?'':jourTxt(v.date)+'<br>'}${TYPES[v.type]||''}${v.w>0?' · '+fmt(v.w)+'&nbsp;kg':''}</small>${v.note!=null&&v.rouge?`<small style="color:var(--rouge)">${esc(v.rouge.t)}</small>`:''}</span>${v.note!=null?`<span class="nt">${v.note}<small> %</small></span>`:`<span class="muted">${v.etat!=='fini'?'À analyser':v.raison==='regle'||v.raison==='vue'?'':'Pas fiable'}</span>`}${I.av}</button>`;
+const ligneVideo=(v,sansDate)=>`<button class="vl" data-act="video" data-id="${esc(v.id)}">${IMG.get(v.id)?`<span class="mi" style="background-image:url(${IMG.get(v.id)})"></span>`:`<span class="mi" data-img="${esc(v.id)}">${VI.cam}</span>`}<span class="nm">${esc(nomV(v))}<small>${sansDate?'':jourTxt(v.date)+'<br>'}${TYPES[v.type]||''}${v.w>0?' · '+fmt(v.w)+'&nbsp;kg':''}</small>${(v.note!=null||v.raison==='reps')&&v.rouge?`<small style="color:var(--rouge)">${esc(v.rouge.t)}</small>`:''}</span>${v.note!=null?`<span class="nt">${v.note}<small> %</small></span>`:`<span class="muted">${v.etat!=='fini'?'À analyser':v.raison==='regle'||v.raison==='vue'?'':v.raison==='reps'?v.n+' rep'+(v.n>1?'s':''):'Pas fiable'}</span>`}${I.av}</button>`;
 function vVideo(){
   const L=[...vTous()].sort((a,b)=>a.date+a.id<b.date+b.id?1:-1);
   setTimeout(()=>{images();etatEnvoi();});
@@ -768,11 +874,11 @@ function neufVideo(q){const actif=id=>D.exercises[id]&&!D.exercises[id].deleted;
   typeVF();if(!q||q.w===undefined){VF.w=poidsDe(VF.exo,VF.type,VF.date||today());VF.wt=0;}formGarde();openPan({t:'video',p:'form',k:Date.now(),back:pan});}
 const dessinCam=(face,genou)=>`<svg viewBox="0 0 104 78" aria-hidden="true">${face?'<circle cx="74" cy="13" r="7"/><path d="M74 20v26M74 26l-13 13M74 26l13 13M74 46l-8 26M74 46l8 26"/>':'<circle cx="76" cy="13" r="7"/><path d="M75 20l-1 26M75 27l-2 14-13-7M74 46l-3 13 2 13M73 72h-7"/>'}<rect x="8" y="${genou?42:32}" width="10" height="19" rx="2.5"/><path d="M13 ${genou?61:51}V74M6 74h14"/><path stroke-dasharray="3 5" d="M25 ${genou?51:41}H54"/></svg>`;
 function pForm(){const x=D.exercises[VF.exo],R=regleDe(x),seg=(k,L)=>`<div class="seg">${L.map(([v,t])=>`<button data-v="f" data-k="${k}" data-x="${v}" class="${VF[k]===v?'on':''}" aria-pressed="${VF[k]===v}">${t}</button>`).join('')}</div>`,L=loadsSet(x);
-  const info=!R?'Règles de cet exo pas encore écrites : squelette sans note.':R.vue!==VF.vue?'De face : reps, secondes et symétrie. La note se fait de profil.':'';
-  return ptete('Nouvelle vidéo')+`<main><button class="pick" style="margin-top:6px" data-v="exo">${esc(x.name)}${I.choix}</button>${x.fixe?'':seg('type',[['top','Top set'],['back','Back off']])}${seg('vue',[['profil','Profil'],['face','Face']])}
+  const info=R&&R.sansNote?'Pas de note sur cet exo : chaque rep est comparée à ta meilleure.':!R?'Règles de cet exo pas encore écrites : squelette sans note.':R.vue!==VF.vue?'De face : reps, secondes et symétrie. La note se fait de profil.':'';
+  return ptete('Nouvelle vidéo')+`<main><button class="pick" style="margin-top:6px" data-v="exo">${esc(x.name)}${I.choix}</button>${x.fixe?'':seg('type',[['top','Top set'],['back','Back off']])}${R&&R.seule?'':seg('vue',[['profil','Profil'],['face','Face']])}
     <div class="lig" style="margin-top:8px"><span class="nm">Poids</span><span class="mini" style="grid-template-columns:42px minmax(74px,auto) 42px"><button data-v="kg" data-d="-1" aria-label="Moins">−</button><button data-v="kg" data-d="0" style="background:#fff;color:#000;font-size:18px;font-weight:700">${VF.w==null?'kg ?':fmt(VF.w)+' kg'}</button><button data-v="kg" data-d="1" aria-label="Plus">+</button></span></div>
     <button class="lig" style="width:100%" data-v="cache" aria-pressed="${!!VF.cache}"><span class="nm">La machine cache une partie de mon corps</span><span class="rond ${VF.cache?'ok':''}">${VF.cache?I.ok:''}</span></button>
-    <div class="cons">${dessinCam(VF.vue==='face',R&&/genou/.test(R.camera))}<span>${esc(VF.vue==='face'?'Téléphone en face, hauteur de hanche, immobile':R?R.camera:CAMERA)}</span></div>
+    <div class="cons">${dessinCam(VF.vue==='face',R&&/genou|pied/.test(R.camera))}<span>${esc(VF.vue==='face'&&!(R&&R.seule)?'Téléphone en face, hauteur de hanche, immobile':R?R.camera:CAMERA)}</span></div>
     <div class="rap"><span>${VI.habit}Habits près du corps</span><span>${VI.soleil}Bonne lumière</span><span>${VI.fixe}Téléphone fixe, pas de ralenti</span></div>
     ${info?`<p class="muted" style="margin-top:10px">${info}</p>`:''}
     <button class="btn" data-v="filme">Filmer</button><button class="btn vide" data-v="galerie">Choisir une vidéo</button></main>`;}
@@ -780,8 +886,7 @@ const pAna=()=>ptete('Analyse')+`<main><div class="vb" style="aspect-ratio:9/16;
 const anneau=n=>{const r=43,c=2*Math.PI*r;return`<svg class="an" viewBox="0 0 104 104" role="img" aria-label="Forme ${n} %"><circle cx="52" cy="52" r="${r}" fill="none" stroke="#e2e2e2" stroke-width="9"/>${n?`<circle cx="52" cy="52" r="${r}" fill="none" stroke="#000" stroke-width="9" stroke-linecap="round" stroke-dasharray="${c*n/100} ${c}" transform="rotate(-90 52 52)"/>`:''}<text x="52" y="61" text-anchor="middle">${n}<tspan font-size="16" dx="2">%</tspan></text></svg>`;};
 const medi=a=>{const b=[...a].sort((x,y)=>x-y);return b.length?b[b.length>>1]:null;};
 // Une colonne par rep : l'effort en noir, le retour en gris dans une case pointillée à remplir (l'objectif)
-function barres(v,R,bout){const L=v.reps||[];if(!L.length)return'';const Z=R&&R.criteres.retour,n=L.length,W=340,H=126,B=18,T=16,mx=Math.max(1,...L.flat().filter((_,i)=>i%3<2&&_!=null),Z?Z.min:0)*1.02,Y=s=>H-B-s*(H-B-T)/mx,w=W/n,b=Math.min(20,w*.36),rt=Z&&v.rouge&&(v.rouge.c==='retour'||v.rouge.c==='lent');
-  const a=bout?['Descente','Remontée']:['Montée','Descente'];
+function barres(v,R,a){const L=v.reps||[];if(!L.length)return'';const Z=R&&R.criteres.retour,n=L.length,W=340,H=126,B=18,T=16,mx=Math.max(1,...L.flat().filter((_,i)=>i%3<2&&_!=null),Z?Z.min:0)*1.02,Y=s=>H-B-s*(H-B-T)/mx,w=W/n,b=Math.min(20,w*.36),rt=Z&&v.rouge&&(v.rouge.c==='retour'||v.rouge.c==='lent');
   return`<div class="leg"><span><i></i>${a[0]}</span><span><i class="g"></i>${a[1]}</span>${Z?`<span><i class="o"></i>Objectif ${fmt(Z.min)} à ${fmt(Z.max)} s</span>`:''}</div><div class="bax"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Secondes de chaque rep">${L.map(([m,d],i)=>{const x=w*(i+.5),hors=rt&&d!=null&&(v.rouge.c==='retour'?d<Z.min-(v.face?.45:.25):d>Z.max+.2),c=hors?'#d62d20':'#8a8a8a',t=(s,k,f)=>n<=9?`<text x="${k}" y="${Y(s)-4}" font-size="11" text-anchor="middle" fill="${f}">${fmt(s)}</text>`:'';
     return`<rect x="${x-b-1.5}" y="${Y(m)}" width="${b}" height="${Y(0)-Y(m)}" rx="2"/>${t(m,x-b/2-2,'#000')}${d!=null?`<rect x="${x+1.5}" y="${Y(d)}" width="${b}" height="${Y(0)-Y(d)}" rx="2" fill="${c}"/>${Z&&d<Z.min?`<rect x="${x+2.2}" y="${Y(Z.min)}" width="${b-1.4}" height="${Y(d)-Y(Z.min)}" rx="2" fill="none" stroke="#000" stroke-width="1.4" stroke-dasharray="3 3"/>`:''}${t(d<(Z?Z.min:0)?Math.max(d,Z.min):d,x+b/2+2,hors?'#d62d20':'#555').replace(/>[^<]*</,'>'+fmt(d)+'<')}`:''}<text x="${x}" y="${H-4}" font-size="12" text-anchor="middle" fill="#6e6e6e">${i+1}</text>`;}).join('')}</svg></div>`;}
 // Poids conseillé quand la forme est mauvaise : baisse selon la note, arrondie à une charge possible de l'exo
@@ -792,19 +897,23 @@ function blocPoids(v){const x=D.exercises[v.exo];if(v.note==null||v.note>=CONSEI
   const q=propose(x,v.w,v.note);if(q==null)return`<p class="muted" style="margin:14px 0">Forme à ${v.note} %, ${v.note>=BAISSE[0][0]?'je garderais ce poids':'je baisserais le poids'}.</p>`;
   if(hist(v.exo,s=>s.type===v.type).some(s=>s.date>v.date))return''; // série refaite depuis : le conseil est dépassé
   return`<div class="chg"><div class="c"><s>${fmt(v.w)}</s>${I.av}<span>${fmt(q)} kg</span></div><p>${TYPES[v.type]}, prochaine séance</p><button class="btn" data-v="valide" data-w="${q}">Valider</button></div>`;}
-const serieJ=v=>{const d=D.draft;if(!d||v.date!==d.date||!(v.n>0)||v.note==null&&v.raison!=='vue')return null;const e=d.exos.find(e=>e.id===v.exo),s=e&&e.sets.find(z=>z.type===v.type);return s&&s.reps!==v.n?{e,s}:null;};
+// Avant de monter le poids : assez de reps, et aucun défaut d'amplitude ni d'élan. Un conseil, jamais un blocage.
+function blocMontee(v,R){const x=D.exercises[v.exo],m=R&&R.montee;if(!m||!x||v.type!=='top'||!(v.w>0)||v.note==null||v.note<m.note)return'';const q=loadsSet(x)?upW(v.w,x):null;if(!(q>v.w)||hist(v.exo,s=>s.type===v.type).some(s=>s.date>v.date))return'';
+  const ok=v.n>=m.reps&&!(v.rouge&&['contracte','depart','buste'].includes(v.rouge.c));
+  return`<p class="muted" style="margin:14px 0">${ok?`Forme et reps bonnes : tu peux monter à ${fmt(q)} kg.`:`Reste à ${fmt(v.w)} kg avant de monter : vise ${m.reps} reps propres.`}</p>`;}
+const serieJ=v=>{const d=D.draft;if(!d||v.date!==d.date||!(v.n>0)||v.note==null&&v.raison!=='vue'&&v.raison!=='reps')return null;const e=d.exos.find(e=>e.id===v.exo),s=e&&e.sets.find(z=>z.type===v.type);return s&&s.reps!==v.n?{e,s}:null;};
 function pRes(id){const v=vPar(id);if(!v)return ptete('Vidéo')+'<main><p class="muted">Vidéo supprimée.</p></main>';
-  const x=D.exercises[v.exo],R=regleDe(x),bon=v.etat==='fini'&&(v.note!=null||v.raison==='regle'||v.raison==='vue'),ra=v.raison==='cache'&&R?[R.membre,RAISONS.cache[1]]:RAISONS[v.raison];
+  const x=D.exercises[v.exo],R=regleDe(x),bon=v.etat==='fini'&&(v.note!=null||v.raison==='regle'||v.raison==='vue'||v.raison==='reps'),ra=v.raison==='cache'&&R?[R.membre,RAISONS.cache[1]]:RAISONS[v.raison];
   let h=ptete(nomV(v))+`<main><p class="muted" style="margin:0 0 8px">${jourTxt(v.date)} · ${TYPES[v.type]}${v.w>0?' · '+fmt(v.w)+' kg':''}</p><div class="vb" style="aspect-ratio:9/16;width:min(100%,31.5vh)"><video muted playsinline loop controls preload="auto"></video><canvas></canvas><p></p></div>`;
   if(v.etat!=='fini')h+='<button class="btn" data-v="analyse">Analyser</button>';
   else if(!bon)h+=`<div class="refu"><h2>${v.raison==='zero'?'Pas de note':'Vidéo pas fiable, refilme'}</h2><p><b>${esc(ra?ra[0]:'Suivi impossible')}</b>${v.t!=null?`, à ${Math.floor(v.t/60)}:${String(Math.floor(v.t%60)).padStart(2,'0')}`:''}</p><p class="muted">${esc(ra?ra[1]:'')}</p></div><button class="btn" data-v="refilme">Refilmer</button>${v.path?'':'<button class="btn vide" data-v="garde">Garder la vidéo quand même</button>'}`;
   else if(v.note==null&&!v.n)h+=`<p class="muted" style="margin:16px 0">${v.raison==='vue'?'De face, pas de note. Refilme de profil pour en avoir une.':R?'Les règles de cet exo existent maintenant.':'Les règles de cet exo ne sont pas encore écrites. Pas de note.'}</p>${v.raison==='regle'&&R?'<button class="btn" data-v="note">Noter cette vidéo</button>':''}`;
-  else{const m=medi(v.reps.map(q=>q[0])),d=medi(v.reps.map(q=>q[1]).filter(q=>q!=null)),bout=R&&R.angle[1]==='coude'&&R.sens>0,f=v.face; // triceps : l'effort va vers le bas
-    const pr=v.rouge?`<b>${esc(v.rouge.t)}</b><span>${esc(v.rouge.d)}</span>`:`<span>${f?'Rien à corriger de ce qui se voit de face.':'Rien à corriger sur cette série.'}</span>`;
-    h+=f?`<div class="not"><div class="pr"><div class="fia">De face : pas de note</div>${pr}</div></div>`:`<div class="not">${anneau(v.note)}<div class="pr">${v.fiab==='moyenne'?`<div class="fia">Fiabilité moyenne${v.pasvu?' : '+esc(v.pasvu.toLowerCase())+' pas vu':''}</div>`:''}${pr}</div></div>`;
-    h+=`<div class="mes"><span><b>${v.n}</b>rep${v.n>1?'s':''}${f&&f.mode==='alterne'?' par bras':''}${v.demis?' + '+v.demis+' demi':''}</span><span><b>${f?'≈ ':''}${fmt(m)} s</b>${bout?'descente':'montée'}</span><span><b>${d==null?'–':(f?'≈ ':'')+fmt(d)+' s'}</b>${bout?'remontée':'descente'}</span>${f?`<span><b>${f.sym==null?'–':f.sym+' %'}</b>écart gauche droite</span>`:`<span><b>${v.amp}°</b>amplitude</span>`}</div>${barres(v,R,bout)}${f?'<p class="muted" style="margin:12px 0 0">La flexion ne se voit pas de face. Filme de profil pour la note.</p>':blocPoids(v)}`;
+  else{const m=medi(v.reps.map(q=>q[0])),d=medi(v.reps.map(q=>q[1]).filter(q=>q!=null)),mots=R&&R.mots||(R&&R.angle[1]==='coude'&&R.sens>0?['Descente','Remontée']:['Montée','Descente']),sans=v.raison==='reps',f=v.face; // triceps : l'effort va vers le bas
+    const pr=v.rouge?`<b>${esc(v.rouge.t)}</b><span>${esc(v.rouge.d)}</span>`:`<span>${sans?'Rien à corriger de ce que l\'app mesure.':f?'Rien à corriger de ce qui se voit de face.':'Rien à corriger sur cette série.'}</span>`;
+    h+=f||sans?`<div class="not"><div class="pr"><div class="fia">${sans?'Pas de note sur cet exo':'De face : pas de note'}</div>${pr}</div></div>`:`<div class="not">${anneau(v.note)}<div class="pr">${v.fiab==='moyenne'?`<div class="fia">Fiabilité moyenne${v.pasvu?' : '+esc(v.pasvu.toLowerCase())+' pas vu':''}</div>`:''}${pr}</div></div>`;
+    h+=`<div class="mes"><span><b>${v.n}</b>rep${v.n>1?'s':''}${f&&f.mode==='alterne'?' par bras':''}${v.demis?' + '+v.demis+' demi':''}</span><span><b>${f&&!sans?'≈ ':''}${fmt(m)} s</b>${mots[0].toLowerCase()}</span><span><b>${d==null?'–':(f&&!sans?'≈ ':'')+fmt(d)+' s'}</b>${mots[1].toLowerCase()}</span>${f?`<span><b>${f.sym==null?'–':f.sym+' %'}</b>écart gauche droite</span>`:`<span><b>${v.amp}°</b>amplitude</span>`}</div>${barres(v,R,mots)}${sans?'<p class="muted" style="margin:12px 0 0">Chaque rep est comparée à ta meilleure de la série.</p>':f?'<p class="muted" style="margin:12px 0 0">La flexion ne se voit pas de face. Filme de profil pour la note.</p>':blocPoids(v)+blocMontee(v,R)}`;
     const j=serieJ(v);if(j)h+=`<button class="btn vide" data-v="reps">Mettre ${v.n} rep${v.n>1?'s':''} dans ${v.type==='fixe'?'ma 1re série':'mon '+TYPES[v.type].toLowerCase()}</button>`;
-    if(R&&Object.values(R.criteres).every(c=>c.source==='provisoire'))h+='<p class="muted" style="margin-top:8px">Règles de cet exo encore provisoires.</p>';}
+    if(R&&(R.provisoire||Object.values(R.criteres).every(c=>c.source==='provisoire')))h+='<p class="muted" style="margin-top:8px">Règles de cet exo encore provisoires.</p>';}
   return h+`<div id="venv" style="margin-top:14px"></div><button class="btn rouge" data-v="suppr">Supprimer la vidéo</button></main>`;}
 // La page vidéo n'est redessinée que si elle change : le lecteur et l'analyse ne sont jamais coupés par une synchro
 let vidK='',LEC=null;
@@ -857,7 +966,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-v]')
   else if(!v)return;
   else if(a==='analyse'){if(!await IDB.get('files',id).catch(()=>null)){toast('Cette vidéo est sur ton autre appareil.');return;}lanceAnalyse(id);}
   else if(a==='note'){const s=await IDB.get('poses',id).catch(()=>null);if(!s){toast('Squelette introuvable sur ce téléphone.');return;}const r=ANA.analyse(deballe(s),regleDe(D.exercises[v.exo]),{cache:v.cache,vue:v.vue,w:s.w,h:s.h});if(r.cote!=null)IDB.put('poses',{...s,cote:r.cote});vMaj(id,resume(r));vidRefais();}
-  else if(a==='refilme')neufVideo({exo:D.exercises[v.exo]&&!D.exercises[v.exo].deleted?v.exo:undefined,type:v.type,vue:'profil',cache:v.cache,w:v.w,wt:1});
+  else if(a==='refilme')neufVideo({exo:D.exercises[v.exo]&&!D.exercises[v.exo].deleted?v.exo:undefined,type:v.type,vue:'profil',libre:'',cache:v.cache,w:v.w,wt:1});
   else if(a==='garde'){enfile(id);toast('Vidéo gardée.');vidRefais();}
   else if(a==='valide'){const x=D.exercises[v.exo],w=+b.dataset.w,h=hist(v.exo,s=>s.type===v.type)[0],dr=D.draft&&D.draft.exos.find(z=>z.id===v.exo),fait=dr&&dr.sets.some(s=>s.type===v.type&&s.done);
     const date=[v.date,h?h.date:'',fait?D.draft.date:''].sort().pop();x.forme={...x.forme,[v.type]:{w,av:v.w,date,at:Date.now(),v:id}};rebuildUndone();D.pending=true;save();vidRefais();}
