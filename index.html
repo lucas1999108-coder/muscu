@@ -912,8 +912,8 @@ function squelette(g,p,W,H,mal){if(!p)return;const e=Math.max(W,H)/150;let rg=[]
 const ligneVideo=(v,sansDate)=>`<button class="vl" data-act="video" data-id="${esc(v.id)}">${IMG.get(v.id)?`<span class="mi" style="background-image:url(${IMG.get(v.id)})"></span>`:`<span class="mi" data-img="${esc(v.id)}">${VI.cam}</span>`}<span class="nm">${esc(nomV(v))}<small>${sansDate?'':jourTxt(v.date)+'<br>'}${TYPES[v.type]||''}${v.w>0?' · '+fmt(v.w)+'&nbsp;kg':''}${v.path?'':'<br>Pas envoyée'}</small>${(v.note!=null||v.raison==='reps')&&v.rouge?`<small style="color:var(--rouge)">${esc(v.rouge.t)}</small>`:''}</span>${v.note!=null?`<span class="nt">${v.note}<small> %</small></span>`:`<span class="muted">${v.etat!=='fini'?'À analyser':v.raison==='regle'||v.raison==='vue'?'':v.raison==='reps'?v.n+' rep'+(v.n>1?'s':''):'Pas fiable'}</span>`}${I.av}</button>`;
 function vVideo(){
   const L=[...vTous()].sort((a,b)=>a.date+a.id<b.date+b.id?1:-1);
-  setTimeout(()=>{images();etatEnvoi();});
-  return`<header><h1>Vidéo</h1>${bMenu()}</header><main><button class="btn" style="margin:6px 0 14px" data-v="neuf">Nouvelle vidéo</button><div id="venv"></div>${avisDbx()}
+  setTimeout(()=>{images();etatEnvoi();etatDL();});
+  return`<header><h1>Vidéo</h1>${bMenu()}</header><main><button class="btn" style="margin:6px 0 14px" data-v="neuf">Nouvelle vidéo</button><div id="vdl"></div><div id="venv"></div>${avisDbx()}
     ${L.length?L.map(v=>ligneVideo(v)).join(''):`<div class="empty muted">Filme une série où tu ne te sens pas bien.</div>`}</main>`;}
 const jourTxt=d=>{const[y,m,j]=d.split('-');return d===today()?'Aujourd\'hui':+j+' '+MOIS[m-1]+(+y!==new Date().getFullYear()?' '+y:'');};
 // Images de la liste : rangées à part, pour ne pas relire tous les squelettes ; gardées en mémoire une fois lues
@@ -961,12 +961,47 @@ function blocPoids(v){const x=D.exercises[v.exo];if(v.note==null||v.note>=CONSEI
 function blocMontee(v,R){const x=D.exercises[v.exo],m=R&&R.montee;if(!m||v.manq||!x||v.type!=='top'||!(v.w>0)||v.note==null||v.note<m.note)return'';const q=loadsSet(x)?upW(v.w,x):null;if(!(q>v.w)||hist(v.exo,s=>s.type===v.type).some(s=>s.date>v.date))return'';
   const ok=v.n>=m.reps&&!(v.rouge&&['contracte','depart','buste'].includes(v.rouge.c));
   return`<p class="muted" style="margin:14px 0">${ok?`Forme et reps bonnes : tu peux monter à ${fmt(q)} kg.`:`Reste à ${fmt(v.w)} kg avant de monter : vise ${m.reps} reps propres.`}</p>`;}
+// ---------- Reprendre une vidéo de Dropbox : par morceaux gardés un par un, donc une coupure ne fait rien perdre ----------
+const PRIS=8*1024*1024,cleDL=(id,k)=>`dl|${id}|${String(k).padStart(5,'0')}`;let DL=null;
+const clesDL=async id=>(await IDB.cles('files')).filter(c=>String(c).startsWith('dl|'+(id?id+'|':''))).sort();
+const dejaPris=async id=>{let n=0;try{const L=await clesDL(id);while(L[n]===cleDL(id,n))n++;}catch(e){}return n*PRIS;};
+const videDL=async id=>{for(const c of await clesDL(id))await IDB.del('files',c);};
+function etatDL(){const el=$('#pan #vdl')||$('#vdl');if(!el)return;if(!DL||pan&&pan.id!==DL.id){el.innerHTML='';return;}const p=DL.n?Math.min(99,Math.floor(DL.fait/DL.n*100)):0;
+  el.innerHTML=`<div class="env"><span>Téléchargement</span><i style="--p:${p}%"></i><span>${p} %</span></div><p class="muted">${esc(DL.txt||Math.round(DL.fait/1e6)+' Mo sur '+Math.round(DL.n/1e6)+'. Garde l\'app ouverte. Si ça coupe, ça reprend où c\'était.')}</p><button class="btn vide" data-v="stopdl">Arrêter le téléchargement</button>`;}
+async function litCorps(r,d){ // lit la réponse au fur et à mesure ; 30 s sans rien recevoir = coupure
+  if(!r.body||!r.body.getReader){const b=await r.blob();d.fait+=b.size;return b;}
+  const l=r.body.getReader(),P=[];let vu=0;for(;;){let h;const x=await Promise.race([l.read(),new Promise((_,ko)=>{h=setTimeout(()=>ko(Error('fige')),30000);})]).catch(e=>{l.cancel().catch(()=>{});throw e;}).finally(()=>clearTimeout(h));
+    if(d.stop){l.cancel().catch(()=>{});throw Error('stop');}if(x.done)break;P.push(x.value);d.fait+=x.value.length;if(P.length>400)P.splice(0,P.length,new Blob(P));if(Date.now()-vu>300){vu=Date.now();d.txt='';etatDL();}}
+  return new Blob(P);}
+async function reprend(id){const v=vPar(id);if(DL||!v||!v.path)return;const d=DL={id,n:v.size||0,fait:0,stop:false,txt:''};vidRefais();$('#pan').scrollTop=0;
+  let verrou=null,msg='',entier=null,rate=0,sansPlage=false,vu=false;const veille=async()=>{try{if(navigator.wakeLock&&!document.hidden)verrou=await navigator.wakeLock.request('screen');}catch(e){}};document.addEventListener('visibilitychange',veille);veille();
+  const pause=ms=>new Promise(ok=>{const t=Date.now(),h=setInterval(()=>{if(d.stop||Date.now()-t>ms&&(navigator.onLine||Date.now()-t>6e5)){clearInterval(h);ok();}},250);});
+  try{let k=await dejaPris(id)/PRIS;if(k){const f=await IDB.get('files',cleDL(id,k-1));if(f.n!==d.n&&d.n||f.path!==v.path){await videDL(id);k=0;}}
+    while(!entier&&(!k||k*PRIS<d.n)){if(d.stop)throw Error('stop');d.fait=k*PRIS;etatDL();
+      try{const r=await api('https://content.dropboxapi.com/2/files/download',{path:v.path},undefined,{...(sansPlage?{}:{plage:`${k*PRIS}-${(k+1)*PRIS-1}`}),cache:'no-store'});vu=true;
+        if(!r||r.status===401||r.status===403||r.status===409){msg=refusDbx(r)+'.';throw Error('refus');}
+        if(r.status!==200&&r.status!==206)throw Error('serveur '+r.status);
+        let n=0;try{n=JSON.parse(r.headers.get('Dropbox-API-Result')).size;}catch(e){}n=n||+((r.headers.get('Content-Range')||'').split('/')[1])||d.n;
+        if(r.status===200){d.fait=0;d.n=n||d.n;const b=await litCorps(r,d);if(n&&b.size!==n)throw Error('court');entier=b;break;} // morceaux refusés : d'une traite
+        if(k&&n!==d.n){await videDL(id);k=0;d.n=n;continue;}d.n=n;const b=await litCorps(r,d);if(b.size!==Math.min(PRIS,n-k*PRIS))throw Error('court');
+        try{await IDB.put('files',{id:cleDL(id,k),blob:b,n,path:v.path,at:Date.now()});}catch(e){msg='Pas assez de place sur le téléphone pour cette vidéo.';throw Error('refus');}
+        k++;rate=0;}
+      catch(e){if(d.stop||msg)throw e;if(++rate>8){msg='Réseau trop faible. Touche Recalculer : ça reprendra où ça s\'est arrêté.';throw e;}if(rate>1&&!vu&&!k&&navigator.onLine)sansPlage=!sansPlage;d.txt=navigator.onLine?'Coupure, nouvel essai…':'Attend le réseau';etatDL();await pause(Math.min(20000,1000*2**rate));}}
+    if(!vPar(id))throw Error('stop');
+    d.txt='Enregistrement';d.fait=d.n;etatDL();if(!entier){const P=[];for(let i=0;i<k;i++)P.push((await IDB.get('files',cleDL(id,i))).blob);entier=new Blob(P,{type:v.ext==='webm'?'video/webm':'video/mp4'});}
+    if(d.n&&entier.size!==d.n){await videDL(id);msg='Téléchargement abîmé. Touche encore Recalculer.';throw Error('refus');}
+    try{await IDB.put('files',{id,blob:entier,envoye:Date.now(),repris:Date.now()});}catch(e){msg='Pas assez de place sur le téléphone pour cette vidéo.';throw e;}await videDL(id);
+  }catch(e){if(!vPar(id))await videDL(id).catch(()=>{});else if(d.stop)msg='Arrêté. Ce qui est déjà pris est gardé.';else if(!msg)msg='Téléchargement coupé. Touche Recalculer pour continuer.';}
+  document.removeEventListener('visibilitychange',veille);if(verrou)verrou.release().catch(()=>{});DL=null;
+  const ici=()=>pan&&pan.t==='video'&&pan.id===id&&pan.p==='res';if(ici())vidRefais();else etatDL();if(msg){toast(msg);return;}if(!vPar(id))return;
+  if(document.hidden)await new Promise(ok=>{const f=()=>{if(!document.hidden){document.removeEventListener('visibilitychange',f);ok();}};document.addEventListener('visibilitychange',f);});
+  if(ici()&&!ANAL&&!CP)lanceAnalyse(id);else toast('Vidéo téléchargée.','Recalculer',()=>{if(!vPar(id))return;pan={t:'video',p:'res',id,back:null};render();lanceAnalyse(id);});}
 const serieJ=v=>{const d=D.draft;if(!d||v.date!==d.date||!(v.n>0)||v.note==null&&v.raison!=='vue'&&v.raison!=='reps')return null;const e=d.exos.find(e=>e.id===v.exo),s=e&&e.sets.find(z=>z.type===v.type);return s&&s.reps!==v.n?{e,s}:null;};
 function pRes(id){const v=vPar(id);if(!v)return ptete('Vidéo')+'<main><p class="muted">Vidéo supprimée.</p></main>';
   const x=D.exercises[v.exo],R=regleDe(x),bon=v.etat==='fini'&&(v.note!=null||v.raison==='regle'||v.raison==='vue'||v.raison==='reps'),ra=v.raison==='cache'&&R?[CACHES[v.point]||R.membre,RAISONS.cache[1]]:RAISONS[v.raison],vieux=!(v.ver>=2);
-  let h=ptete(nomV(v))+`<main><p class="muted" style="margin:0 0 8px">${jourTxt(v.date)} · ${TYPES[v.type]}${v.w>0?' · '+fmt(v.w)+' kg':''}</p><div class="vb" style="aspect-ratio:9/16;width:min(100%,31.5vh)"><video muted playsinline loop preload="auto"></video><canvas></canvas><p></p><button class="tap" data-v="pause" aria-label="Pause ou lecture"></button></div><div class="lec"><input type="range" min="0" max="1000" value="0" aria-label="Avancer dans la vidéo"><span>0:00</span></div>${v.path?avisDbx():''}`;
+  let h=ptete(nomV(v))+`<main><p class="muted" style="margin:0 0 8px">${jourTxt(v.date)} · ${TYPES[v.type]}${v.w>0?' · '+fmt(v.w)+' kg':''}</p><div class="vb" style="aspect-ratio:9/16;width:min(100%,31.5vh)"><video muted playsinline loop preload="auto"></video><canvas></canvas><p></p><button class="tap" data-v="pause" aria-label="Pause ou lecture"></button></div><div class="lec"><input type="range" min="0" max="1000" value="0" aria-label="Avancer dans la vidéo"><span>0:00</span></div><div id="vdl"></div>${v.path?avisDbx():''}`;
   if(v.etat!=='fini')h+='<button class="btn" data-v="analyse">Analyser</button>';
-  else if(!bon)h+=`<div class="refu"><h2>${v.raison==='zero'?'Pas de note':'Vidéo pas fiable, refilme'}</h2><p><b>${esc(ra?ra[0]:'Suivi impossible')}</b>${v.t!=null?`, à ${mnS(v.t)}`:''}</p><p class="muted">${esc(vieux?'Le suivi du corps a été amélioré depuis : recalcule avant de refilmer.':ra?ra[1]:'')}</p></div>${vieux?'<button class="btn" data-v="recalc">Recalculer</button>':''}<button class="btn${vieux?' vide':''}" data-v="refilme">Refilmer</button>`;
+  else if(!bon)h+=`<div class="refu"><h2>${v.raison==='zero'?'Pas de note':'Vidéo pas fiable, refilme'}</h2><p><b>${esc(ra?ra[0]:'Suivi impossible')}</b>${v.t!=null?`, à ${mnS(v.t)}`:''}</p><p class="muted">${esc(vieux?'Le suivi du corps a été amélioré depuis : recalcule avant de refilmer.':ra?ra[1]:'')}</p></div>${vieux&&!(DL&&DL.id===id)?'<button class="btn" data-v="recalc">Recalculer</button>':''}<button class="btn${vieux?' vide':''}" data-v="refilme">Refilmer</button>`;
   else if(v.note==null&&!v.n)h+=`<p class="muted" style="margin:16px 0">${v.raison==='vue'?'De face, pas de note. Refilme de profil pour en avoir une.':R?'Les règles de cet exo existent maintenant.':'Les règles de cet exo ne sont pas encore écrites. Pas de note.'}</p>${v.raison==='regle'&&R?'<button class="btn" data-v="note">Noter cette vidéo</button>':''}`;
   else{const m=medi(v.reps.map(q=>q[0])),d=medi(v.reps.map(q=>q[1]).filter(q=>q!=null)),mots=R&&R.mots||(R&&R.angle[1]==='coude'&&R.sens>0?['Descente','Remontée']:['Montée','Descente']),sans=v.raison==='reps',f=v.face; // triceps : l'effort va vers le bas
     const pr=v.rouge?`<b>${esc(v.rouge.t)}</b><span>${esc(v.rouge.d)}</span>`:`<span>${sans?'Rien à corriger de ce que l\'app mesure.':f?'Rien à corriger de ce qui se voit de face.':'Rien à corriger sur cette série.'}</span>`;
@@ -976,7 +1011,7 @@ function pRes(id){const v=vPar(id);if(!v)return ptete('Vidéo')+'<main><p class=
     else if(v.bord)h+='<p class="muted" style="margin:12px 0 0">Début ou fin de série pas bien vu : vérifie le nombre de reps.</p>';
     const j=v.manq?null:serieJ(v);if(j)h+=`<button class="btn vide" data-v="reps">Mettre ${v.n} rep${v.n>1?'s':''} dans ${v.type==='fixe'?'ma 1re série':'mon '+TYPES[v.type].toLowerCase()}</button>`;
     if(R&&(R.provisoire||Object.values(R.criteres).every(c=>c.source==='provisoire')))h+='<p class="muted" style="margin-top:8px">Règles de cet exo encore provisoires.</p>';}
-  if(v.etat==='fini')h+=pCoupe(v)+(!bon&&vieux?'':'<button class="btn vide" data-v="recalc">Recalculer</button>');
+  if(v.etat==='fini')h+=pCoupe(v)+(!bon&&vieux||DL&&DL.id===id?'':'<button class="btn vide" data-v="recalc">Recalculer</button>');
   return h+`<div id="venv" style="margin-top:14px"></div><button class="btn rouge" data-v="suppr">Supprimer la vidéo</button></main>`;}
 // ---------- Couper le début et la fin : deux poignées. La vidéo de la Galerie n'est jamais touchée ----------
 let CP=null; // réglage en cours : {id, a, b, dur}
@@ -991,7 +1026,7 @@ async function renote(id){const v=vPar(id),s=await IDB.get('poses',id).catch(()=
   const r=ANA.analyse(deballe(s),R,{cache:v.cache,vue:v.vue,w:s.w,h:s.h,coupe:v.coupe});if(r.cote!=null&&r.cote!==s.cote)await IDB.put('poses',{...s,cote:r.cote});vMaj(id,{...resume(r),ver:v.ver||null});squelRefait(id);return true;}
 // La page vidéo n'est redessinée que si elle change : le lecteur et l'analyse ne sont jamais coupés par une synchro
 let vidK='',LEC=null;
-function vidPan(e,force){const k=[pan.p,pan.id,pan.k].join('|');if(!force&&vidK===k&&e.firstChild)return;vidLec();vidK=k;e.innerHTML=pan.p==='form'?pForm():pan.p==='ana'?pAna():pRes(pan.id);if(pan.p==='res'){lecteur(pan.id);etatEnvoi();coupeVu();}}
+function vidPan(e,force){const k=[pan.p,pan.id,pan.k].join('|');if(!force&&vidK===k&&e.firstChild)return;vidLec();vidK=k;e.innerHTML=pan.p==='form'?pForm():pan.p==='ana'?pAna():pRes(pan.id);if(pan.p==='res'){lecteur(pan.id);etatEnvoi();etatDL();coupeVu();}}
 function vidRefais(){const e=$('#pan');if(pan&&pan.t==='video'&&pan.p!=='ana'){const y=e.scrollTop;vidPan(e,true);e.scrollTop=y;}}
 function vidLec(){const l=LEC;LEC=null;if(!l)return;l.fin=true;if(l.v){try{l.v.pause();l.v.removeAttribute('src');l.v.load();}catch(e){}}if(l.url)URL.revokeObjectURL(l.url);}
 function vidFerme(){vidLec();CP=null;vidK='';if(ANAL)ANAL.stop=true;}
@@ -1004,6 +1039,7 @@ const doux=(s,i)=>{const p=corpsA(s,i),a=i>0&&s.t[i]-s.t[i-1]<120?corpsA(s,i-1):
 async function lecteur(id){const L=LEC={fin:false},v=vPar(id),b=$('#pan .vb'),el=L.v=b.querySelector('video'),cv=b.querySelector('canvas'),msg=b.querySelector('p');
   const f=await IDB.get('files',id).catch(()=>null);let s=await IDB.get('poses',id).catch(()=>null);if(L.fin)return;
   if(f)el.src=L.url=URL.createObjectURL(f.blob);
+  else if(DL&&DL.id===id)msg.textContent='Téléchargement en cours';
   else if(v.path){msg.textContent='Chargement';try{const r=await rpc('files/get_temporary_link',{path:v.path});if(L.fin)return;if(r&&r.ok)el.src=(await r.json()).link;else msg.textContent=refusDbx(r);}catch(e){if(!L.fin)msg.textContent='Pas de réseau';}}
   else msg.textContent='Vidéo pas encore envoyée par ton autre appareil';
   if(!s&&v.path)try{const r=await api('https://content.dropboxapi.com/2/files/download',{path:v.path.replace(/\.[^.]+$/,'')+'.squelette.json'});if(r&&r.ok){s=lisSquelette(await r.json());if(s)gardePoses({...s,id});}}catch(e){}
@@ -1043,6 +1079,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-v]')
   else if(a==='galerie')prendFichier(false);
   else if(a==='stop')vidRetour();
   else if(a==='autorise')connect();
+  else if(a==='stopdl'){if(DL)DL.stop=true;}
   else if(a==='force'){for(const j of await IDB.tous('envoi'))if(!j.suppr&&j.err==='wifi'&&(!id||j.id===id))await IDB.put('envoi',{...j,force:1,err:''});attend=0;pousse();}
   else if(!v)return;
   else if(a==='analyse'){if(!await IDB.get('files',id).catch(()=>null)){toast('Cette vidéo est sur ton autre appareil.');return;}lanceAnalyse(id);}
@@ -1050,9 +1087,8 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-v]')
   else if(a==='pause'){const l=LEC&&LEC.v;if(!l||!l.getAttribute('src'))return;if(l.paused)l.play().catch(()=>{});else l.pause();}
   else if(a==='recalc'){if(ANAL){toast('Une analyse est déjà en cours.');return;}
     if(!await IDB.get('files',id).catch(()=>null)){if(!v.path){toast('Cette vidéo est sur ton autre appareil.');return;}if(DBX.vieux()){toast('Autorise d\'abord Dropbox.','Autoriser',connect);return;}
-      if(!await confirmBox('La vidéo n\'est plus sur ce téléphone. La reprendre de ton Dropbox'+(v.size?' ('+Math.max(1,Math.round(v.size/1e6))+' Mo)':'')+' ?','Reprendre'))return;toast('Téléchargement en cours, reste sur cette page.');
-      let B=null,m='Téléchargement coupé. Réessaie en Wi-Fi.';try{const r=await api('https://content.dropboxapi.com/2/files/download',{path:v.path});if(r&&r.ok)B=await r.blob();else m=refusDbx(r)+'.';}catch(e){}if(!B||!B.size){toast(m);return;}
-      if(!vPar(id))return;try{await IDB.put('files',{id,blob:B,envoye:Date.now()});}catch(e){toast('Pas assez de place sur le téléphone pour cette vidéo.');return;}if(!pan||pan.id!==id)return;}
+      if(DL){toast(DL.id===id?'Téléchargement déjà en cours.':'Une autre vidéo se télécharge déjà.');return;}const dj=await dejaPris(id);
+      if(!await confirmBox('La vidéo n\'est plus sur ce téléphone. '+(dj?'Continuer le téléchargement':'La reprendre de ton Dropbox')+(v.size?' ('+(dj?'reste ':'')+Math.max(1,Math.round((v.size-dj)/1e6))+' Mo)':'')+' ?'+(en4G()?'\nTu n\'es pas en Wi-Fi.':''),dj?'Continuer':'Reprendre'))return;reprend(id);return;}
     lanceAnalyse(id);}
   else if(a==='coupe'){const s=await IDB.get('poses',id).catch(()=>null),l=LEC&&LEC.v,dur=l&&l.duration<1e6&&l.duration||s&&s.t[s.t.length-1]/1000||0;if(!(dur>4)){toast(dur?'Vidéo trop courte pour la couper.':'Attends que la vidéo soit chargée.');return;}
     const q=gardeV(v)||[0,dur];CP={id,dur,a:Math.max(0,Math.min(q[0],dur-3)),b:Math.min(dur,q[1])};if(CP.b-CP.a<3){CP.a=0;CP.b=dur;}if(l)l.pause();vidRefais();const e2=$('#pan .cpe');if(e2)e2.scrollIntoView({block:'center'});}
@@ -1203,7 +1239,8 @@ async function envoie(j){
 // Les vidéos envoyées quittent le téléphone, sauf les dernières ; aucune vidéo pas encore envoyée n'est touchée
 async function menage(){const ici=new Set(await IDB.cles('files')),parti=new Set([...(D.videosGone||[]),...(D.ajoutsGone||[])]);
   for(const id of new Set([...ici,...await IDB.cles('poses')]))if(parti.has(id)&&!vPar(id)&&!ajPar(id))await oublie(id); // supprimée depuis l'autre appareil
-  const L=vTous().filter(v=>v.path).sort((a,b)=>a.id<b.id?1:-1).slice(GARDE).filter(v=>ici.has(v.id));for(const v of L){const f=await IDB.get('files',v.id);if(f&&f.envoye&&!(pan&&pan.id===v.id))await IDB.del('files',v.id);}}
+  const L=vTous().filter(v=>v.path).sort((a,b)=>a.id<b.id?1:-1).slice(GARDE).filter(v=>ici.has(v.id));for(const v of L){const f=await IDB.get('files',v.id);if(f&&f.envoye&&!(f.repris&&Date.now()-f.repris<864e5)&&!(pan&&pan.id===v.id))await IDB.del('files',v.id);}
+  for(const c of await clesDL()){const id=c.split('|')[1];if(DL&&DL.id===id)continue;const f=vPar(id)&&await IDB.get('files',c);if(!f||Date.now()-f.at>2*864e5)await IDB.del('files',c);}}
 const ecritSquelette=s=>{const u=new Uint8Array(s.P.buffer,s.P.byteOffset,s.P.byteLength);let t='';for(let i=0;i<u.length;i+=8192)t+=String.fromCharCode(...u.subarray(i,i+8192));return JSON.stringify({v:1,w:s.w,h:s.h,cote:s.cote,t:s.t,lum:s.lum,img:s.img,P:btoa(t)});};
 function lisSquelette(j){try{const b=atob(j.P),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);const P=new Int16Array(u.buffer);if(!Array.isArray(j.t)||P.length!==j.t.length*99)return null;return{w:j.w,h:j.h,cote:j.cote,t:j.t,lum:j.lum,img:/^data:image\/jpeg;base64,[A-Za-z0-9+/=]*$/.test(j.img)?j.img:'',P};}catch(e){return null;}}
 if(navigator.serviceWorker)navigator.serviceWorker.addEventListener('message',e=>{if(e.data==='envoi'){attend=0;pousse();}});
@@ -2248,7 +2285,7 @@ async function api(url,arg,body,plus){
   for(let i=0;i<2;i++){
     const a=await access();if(!a)return null;
     const h={Authorization:'Bearer '+a,'Dropbox-API-Arg':ascii(JSON.stringify(reelArg(arg)))};
-    if(body!=null)h['Content-Type']='application/octet-stream';
+    if(body!=null)h['Content-Type']='application/octet-stream';if(plus&&plus.plage)h.Range='bytes='+plus.plage;
     const r=await fetch(url,{method:'POST',headers:h,body,...plus});
     if(r.status!==401)return r;
     const t=DBX.tok();t.exp=0;DBX.set(t);
