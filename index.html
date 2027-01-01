@@ -973,7 +973,30 @@ async function litCorps(r,d){ // lit la réponse au fur et à mesure ; 30 s sans
   const l=r.body.getReader(),P=[];let vu=0;for(;;){let h;const x=await Promise.race([l.read(),new Promise((_,ko)=>{h=setTimeout(()=>ko(Error('fige')),30000);})]).catch(e=>{l.cancel().catch(()=>{});throw e;}).finally(()=>clearTimeout(h));
     if(d.stop){l.cancel().catch(()=>{});throw Error('stop');}if(x.done)break;P.push(x.value);d.fait+=x.value.length;if(P.length>400)P.splice(0,P.length,new Blob(P));if(Date.now()-vu>300){vu=Date.now();d.txt='';etatDL();}}
   return new Blob(P);}
-async function reprend(id){const v=vPar(id);if(DL||!v||!v.path)return;const d=DL={id,n:v.size||0,fait:0,stop:false,txt:''};vidRefais();$('#pan').scrollTop=0;
+// D'abord confié au navigateur : il continue app fermée, avec une notification. Sinon, par morceaux dans l'app.
+const PREND={lit:()=>{try{return JSON.parse(localStorage.getItem('muscu-prend'))}catch(e){return null}},met:x=>x?localStorage.setItem('muscu-prend',JSON.stringify(x)):localStorage.removeItem('muscu-prend')};
+async function prendFond(id){const v=vPar(id),g=await fondReg();if(!g||DL||!v||!v.path)return false;DL={id,n:v.size||0,fait:0,stop:false,txt:'Préparation',fond:1};vidRefais();$('#pan').scrollTop=0;
+  try{const t=DBX.tok();if(t&&t.exp-Date.now()<3*36e5){t.exp=0;DBX.set(t);}const a=await access();if(!a)throw 0;const bg='prend-'+id+'-'+Date.now();
+    const q=new Request('https://content.dropboxapi.com/2/files/download?'+new URLSearchParams({authorization:'Bearer '+a,arg:ascii(JSON.stringify(reelArg({path:v.path})))}));
+    PREND.met({id,bg,at:Date.now()});await g.backgroundFetch.fetch(bg,[q],{title:'Vidéo '+nomV(v)+' depuis Dropbox',icons:[{src:'icon-192.png',sizes:'192x192',type:'image/png'}],downloadTotal:0});
+    await videDL(id).catch(()=>{});suitFond();return true;
+  }catch(e){DL=null;PREND.met(null);return false;}}
+let SF=0;
+async function suitFond(){clearTimeout(SF);const P=PREND.lit();if(!P)return;const g=await fondReg(),q=g&&await g.backgroundFetch.get(P.bg).catch(()=>null),f=await IDB.get('files',P.id).catch(()=>null);if(!PREND.lit()||PREND.lit().bg!==P.bg)return;
+  const fin=()=>{PREND.met(null);if(DL&&DL.fond)DL=null;const ici=pan&&pan.t==='video'&&pan.id===P.id&&pan.p==='res';if(ici)vidRefais();else etatDL();return ici;};
+  if(!vPar(P.id)){if(q)q.abort().catch(()=>{});fin();return;}
+  if(f&&f.repris>=P.at){fin();if(!f.blob.size||vPar(P.id).size&&f.blob.size!==vPar(P.id).size){await IDB.del('files',P.id);toast('Téléchargement abîmé. Touche encore Recalculer.');return;}prise(P.id);return;}
+  if(DL&&DL.stop){if(q)await q.abort().catch(()=>{});fin();toast('Téléchargement arrêté.');return;}
+  if(q&&!q.result||q&&q.result==='success'&&Date.now()-P.at<864e5){if(!DL)DL={id:P.id,n:0,fait:0,stop:false,fond:1};if(DL.fond&&!q.result&&!document.hidden&&navigator.onLine){const k=q.downloaded||0;if(!DL.vu||k>DL.max){DL.max=k;DL.vu=Date.now();}else if(Date.now()-DL.vu>45000){await q.abort().catch(()=>{});PREND.met({...P,annule:0});if(fin())reprend(P.id,true);return;}}else if(DL.fond)DL.vu=0; // plus rien n'arrive : on passe par morceaux
+  if(DL.fond){DL.n=vPar(P.id).size||0;DL.fait=q.downloaded||0;DL.txt=(DL.fait?Math.round(DL.fait/1e6)+' Mo sur '+Math.round(DL.n/1e6)+'. ':'')+'Tu peux fermer l\'app, le téléchargement continue.';etatDL();}SF=setTimeout(suitFond,1000);return;}
+  if(q==null&&Date.now()-P.at<5000){SF=setTimeout(suitFond,1000);return;} // le service worker range peut-être la vidéo
+  const annule=P.annule||q&&q.failureReason==='aborted';const ici=fin();if(annule){toast('Téléchargement arrêté.');return;}
+  if(ici)reprend(P.id,true);else toast('Téléchargement coupé.','Continuer',()=>{if(!vPar(P.id))return;pan={t:'video',p:'res',id:P.id,back:null};render();reprend(P.id,true);});}
+// Vidéo de retour sur le téléphone : l'analyse part, sauf si Lucas fait autre chose
+async function prise(id){if(document.hidden)await new Promise(ok=>{const f=()=>{if(!document.hidden){document.removeEventListener('visibilitychange',f);ok();}};document.addEventListener('visibilitychange',f);});
+  const ici=()=>pan&&pan.t==='video'&&pan.id===id&&pan.p==='res',va=()=>{if(!vPar(id))return;pan={t:'video',p:'res',id,back:null};render();lanceAnalyse(id);};
+  if(!ANAL&&!CP&&(ici()||!pan&&!editing&&!isOpen()&&!lancee(D.draft)))va();else toast('Vidéo téléchargée.','Recalculer',va);}
+async function reprend(id,app){if(!app&&await prendFond(id))return;const v=vPar(id);if(DL||!v||!v.path)return;const d=DL={id,n:v.size||0,fait:0,stop:false,txt:''};vidRefais();$('#pan').scrollTop=0;
   let verrou=null,msg='',entier=null,rate=0,sansPlage=false,vu=false;const veille=async()=>{try{if(navigator.wakeLock&&!document.hidden)verrou=await navigator.wakeLock.request('screen');}catch(e){}};document.addEventListener('visibilitychange',veille);veille();
   const pause=ms=>new Promise(ok=>{const t=Date.now(),h=setInterval(()=>{if(d.stop||Date.now()-t>ms&&(navigator.onLine||Date.now()-t>6e5)){clearInterval(h);ok();}},250);});
   try{let k=await dejaPris(id)/PRIS;if(k){const f=await IDB.get('files',cleDL(id,k-1));if(f.n!==d.n&&d.n||f.path!==v.path){await videDL(id);k=0;}}
@@ -994,8 +1017,7 @@ async function reprend(id){const v=vPar(id);if(DL||!v||!v.path)return;const d=DL
   }catch(e){if(!vPar(id))await videDL(id).catch(()=>{});else if(d.stop)msg='Arrêté. Ce qui est déjà pris est gardé.';else if(!msg)msg='Téléchargement coupé. Touche Recalculer pour continuer.';}
   document.removeEventListener('visibilitychange',veille);if(verrou)verrou.release().catch(()=>{});DL=null;
   const ici=()=>pan&&pan.t==='video'&&pan.id===id&&pan.p==='res';if(ici())vidRefais();else etatDL();if(msg){toast(msg);return;}if(!vPar(id))return;
-  if(document.hidden)await new Promise(ok=>{const f=()=>{if(!document.hidden){document.removeEventListener('visibilitychange',f);ok();}};document.addEventListener('visibilitychange',f);});
-  if(ici()&&!ANAL&&!CP)lanceAnalyse(id);else toast('Vidéo téléchargée.','Recalculer',()=>{if(!vPar(id))return;pan={t:'video',p:'res',id,back:null};render();lanceAnalyse(id);});}
+  prise(id);}
 const serieJ=v=>{const d=D.draft;if(!d||v.date!==d.date||!(v.n>0)||v.note==null&&v.raison!=='vue'&&v.raison!=='reps')return null;const e=d.exos.find(e=>e.id===v.exo),s=e&&e.sets.find(z=>z.type===v.type);return s&&s.reps!==v.n?{e,s}:null;};
 function pRes(id){const v=vPar(id);if(!v)return ptete('Vidéo')+'<main><p class="muted">Vidéo supprimée.</p></main>';
   const x=D.exercises[v.exo],R=regleDe(x),bon=v.etat==='fini'&&(v.note!=null||v.raison==='regle'||v.raison==='vue'||v.raison==='reps'),ra=v.raison==='cache'&&R?[CACHES[v.point]||R.membre,RAISONS.cache[1]]:RAISONS[v.raison],vieux=!(v.ver>=2);
@@ -1243,9 +1265,9 @@ async function menage(){const ici=new Set(await IDB.cles('files')),parti=new Set
   for(const c of await clesDL()){const id=c.split('|')[1];if(DL&&DL.id===id)continue;const f=vPar(id)&&await IDB.get('files',c);if(!f||Date.now()-f.at>2*864e5)await IDB.del('files',c);}}
 const ecritSquelette=s=>{const u=new Uint8Array(s.P.buffer,s.P.byteOffset,s.P.byteLength);let t='';for(let i=0;i<u.length;i+=8192)t+=String.fromCharCode(...u.subarray(i,i+8192));return JSON.stringify({v:1,w:s.w,h:s.h,cote:s.cote,t:s.t,lum:s.lum,img:s.img,P:btoa(t)});};
 function lisSquelette(j){try{const b=atob(j.P),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);const P=new Int16Array(u.buffer);if(!Array.isArray(j.t)||P.length!==j.t.length*99)return null;return{w:j.w,h:j.h,cote:j.cote,t:j.t,lum:j.lum,img:/^data:image\/jpeg;base64,[A-Za-z0-9+/=]*$/.test(j.img)?j.img:'',P};}catch(e){return null;}}
-if(navigator.serviceWorker)navigator.serviceWorker.addEventListener('message',e=>{if(e.data==='envoi'){attend=0;pousse();}});
+if(navigator.serviceWorker)navigator.serviceWorker.addEventListener('message',e=>{if(e.data==='prise')suitFond();if(e.data==='prise-annule'){const P=PREND.lit();if(P&&P.annule==null){PREND.met({...P,annule:1});suitFond();}}if(e.data==='envoi'){attend=0;pousse();}});
 addEventListener('online',()=>{attend=0;pousse();});addEventListener('offline',()=>etatEnvoi());if(navigator.connection&&navigator.connection.addEventListener)navigator.connection.addEventListener('change',()=>{attend=0;pousse();});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)pousse();});setInterval(pousse,60000);setTimeout(pousse,3000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){pousse();suitFond();}});setInterval(pousse,60000);setTimeout(pousse,3000);setTimeout(suitFond,1500);
 </script>
 <script>
 'use strict';

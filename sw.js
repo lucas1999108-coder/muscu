@@ -28,12 +28,18 @@ const file=(id,fn)=>new Promise((ok,ko)=>{const r=indexedDB.open('muscu-video',1
     q.onsuccess=()=>{const j=q.result.find(x=>x.bg&&x.bg.id===id);if(j){ok.j=j;const z=fn&&fn(j);if(z)s.put(z);}};
     t.oncomplete=()=>{d.close();ok(ok.j||null);};t.onerror=t.onabort=()=>{d.close();ko(t.error);};};});
 const previens=async()=>{for(const c of await self.clients.matchAll({includeUncontrolled:true}))c.postMessage('envoi');};
-self.addEventListener('backgroundfetchsuccess',e=>e.waitUntil((async()=>{const g=e.registration;
+// Vidéo reprise de Dropbox app fermée : « prend-<vidéo>-<heure> ». Elle est rangée sur le téléphone, la page fait l'analyse à l'ouverture.
+const prend=async(e,g)=>{const id=g.id.slice(6,g.id.lastIndexOf('-'));let bon=false;
+  try{const [q]=await g.matchAll(),r=await q.responseReady;if(r.ok){const b=await r.blob();await new Promise((ok,ko)=>{const o=indexedDB.open('muscu-video',1);o.onupgradeneeded=()=>o.transaction.abort();o.onerror=()=>ko(o.error);
+    o.onsuccess=()=>{const d=o.result,t=d.transaction('files','readwrite');t.objectStore('files').put({id,blob:b,envoye:Date.now(),repris:Date.now()});t.oncomplete=()=>{d.close();ok();};t.onerror=t.onabort=()=>{d.close();ko(t.error);};};});bon=true;}}catch(x){}
+  try{await e.updateUI({title:bon?'Vidéo prête : ouvre l\'app pour l\'analyse':'Téléchargement à reprendre dans l\'app'});}catch(x){}
+  for(const c of await self.clients.matchAll({includeUncontrolled:true}))c.postMessage('prise');};
+self.addEventListener('backgroundfetchsuccess',e=>e.waitUntil((async()=>{const g=e.registration;if(g.id.startsWith('prend-'))return prend(e,g);
   const j=await file(g.id,x=>({...x,bgr:'recu'}));if(!j)return;let bon=!j.bg.fin;
   if(j.bg.fin)try{const [q]=await g.matchAll(),a=new URL(q.request.url).searchParams.get('authorization');
     const r=await fetch('https://content.dropboxapi.com/2/files/upload_session/finish?'+new URLSearchParams({authorization:a,arg:JSON.stringify(j.bg.fin).replace(/[\u007f-\uffff]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0')),reject_cors_preflight:'true'}),{method:'POST',headers:{'Content-Type':'text/plain; charset=dropbox-cors-hack'}});bon=r.ok;}catch(x){}
   if(bon){await file(g.id,x=>({...x,bgr:'ok'}));try{await e.updateUI({title:'Vidéo envoyée sur Dropbox'});}catch(x){}}
   await previens();})()));
 self.addEventListener('backgroundfetchfail',e=>e.waitUntil(file(e.registration.id,x=>({...x,bgr:'rate'})).then(previens)));
-self.addEventListener('backgroundfetchabort',e=>e.waitUntil(file(e.registration.id,x=>({...x,bgr:'annule'})).then(previens)));
+self.addEventListener('backgroundfetchabort',e=>e.waitUntil(e.registration.id.startsWith('prend-')?self.clients.matchAll({includeUncontrolled:true}).then(L=>L.forEach(c=>c.postMessage('prise-annule'))):file(e.registration.id,x=>({...x,bgr:'annule'})).then(previens)));
 self.addEventListener('backgroundfetchclick',e=>e.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(L=>L[0]?L[0].focus():self.clients.openWindow('./'))));
