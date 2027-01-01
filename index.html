@@ -1569,7 +1569,7 @@ function nextBonus(h,target,x){
     const c=A.filter(v=>v<=w*1.07&&ok(v)).pop()??(A.length&&(p.feel==='leger'||RF(G/A[0])>=target-1)?A[0]:w);return{w:c,r:c===w?Math.max(target,plus):target};}
   return{w,r:target};
 }
-const POURQUOI={fneuf:'Un seul poids pour toutes tes séries.',bloque:'Haut de ta fourchette atteint : à toi de décider si tu montes.',neuf:'Jamais fait : on part de ton poids de départ.',garde:'Même poids, tu es dans ta fourchette.',haut:'Haut de ta fourchette atteint : le poids monte.',repris:'Tu as déjà tenu ce poids : tu y retournes.',vite:'Tu progresses vite : le poids monte plus.',bas:'C\'était trop dur : le poids baisse.',
+const POURQUOI={fneuf:'Même poids au départ. Ensuite, chaque série monte seule.',bloque:'Haut de ta fourchette atteint : à toi de décider si tu montes.',neuf:'Jamais fait : on part de ton poids de départ.',garde:'Même poids, tu es dans ta fourchette.',haut:'Haut de ta fourchette atteint : le poids monte.',repris:'Tu as déjà tenu ce poids : tu y retournes.',vite:'Tu progresses vite : le poids monte plus.',bas:'C\'était trop dur : le poids baisse.',
   saut:'La charge suivante est trop lourde pour l\'instant : gagne des reps d\'abord.',materiel:'Matériel changé : poids le plus proche possible.',pause:'Retour après une pause : on reprend doucement.',suit:'Le top set a baissé, le back off aussi.',encore:'Un peu court la dernière fois : on retente le même poids.',max:'Tu es au bout de ta liste de charges.',liste:'Choisis le matériel pour que le poids puisse monter.',top:'Même poids : il ne doit pas rattraper ton top set.',forme:'Baissé après ta vidéo : ta forme n\'était pas bonne.',doux:'Après ta vidéo, le poids remonte un cran à la fois.'};
 // reps = ce que Lucas tape (vide au départ), target = l'objectif affiché en gris, wt = poids tapé par lui
 const mk=(type,s,sid)=>({type,sid:sid||type,weight:s.w,reps:null,target:s.r,w0:s.w,t0:s.r,done:false,feel:'',stuck:s.stuck?1:0,why:s.why||''});
@@ -1582,10 +1582,10 @@ function butPour(id,type,w,day){
   return G?Math.max(clamp(Math.floor(RF(G/w)+.2),1,x[k][1]),m&&m.feel!=='lourd'&&jours(m.date)<=42?m.reps:0):null;}
 function majBut(s,id,avant){
   s.suit=0;majUn(s,id,avant);
-  // back offs et poids unique : les séries suivantes pas encore touchées prennent le même poids
+  // back offs : les séries suivantes pas encore touchées prennent le même poids. Poids unique : seulement si on baisse, car chaque série monte seule.
   if(editing||!(s.weight>0)||s.type!=='back'&&s.type!=='fixe')return;
   const e=D.draft.exos.find(e=>e.sets.includes(s));if(!e)return;
-  e.sets.slice(e.sets.indexOf(s)+1).forEach(z=>{if(z.type!==s.type||z.done||z.reps!=null||z.wt&&!z.suit)return;const av=z.weight;z.weight=s.weight;z.wt=z.suit=1;majUn(z,id,av);});}
+  e.sets.slice(e.sets.indexOf(s)+1).forEach(z=>{if(z.type!==s.type||z.done||z.reps!=null||z.wt&&!z.suit||s.type==='fixe'&&!(z.weight>s.weight))return;const av=z.weight;z.weight=s.weight;z.wt=z.suit=1;majUn(z,id,av);});}
 function majUn(s,id,avant){
   if(editing||s.target==null||s.type==='extra')return;
   if(s.w0===undefined){s.w0=avant;s.t0=s.target;}
@@ -1601,9 +1601,9 @@ function apresVideo(o,k,x,h,date){const f=x.forme&&x.forme[k];if(!f||!(f.w>0)||d
 function remontee(o,k,x,h){const f=x.forme&&x.forme[k],d=h[0];if(!f||!(f.w>0)||!(f.av>f.w)||!d||!(d.date>f.date)||!(d.reps>0)||!(o.w>d.weight)||h.some(s=>s.date>f.date&&s.weight>=f.av))return o;
   const u=loadsOf(x).find(v=>v>d.weight+1e-9);return u==null||o.w<=u?o:{w:u,r:clamp(Math.floor(RF(force(d)/u)+.2),x[k][0],x[k][1]),stuck:0,why:'doux'};}
 // ---- Poids unique (x.fixe) : n séries identiques, ni top set ni back off. reps = fourchette, w = poids de départ, bloque = ne monte jamais tout seul.
-// Le poids monte quand TOUTES les séries sont en haut de la fourchette et que la charge suivante est tenable (2 reps sous le minimum tolérées) ;
-// si elle est trop loin, on gagne des reps d'abord. Il baisse si au moins la moitié des séries est trop lourde ou 3 reps sous le minimum.
-const montable=(w,u,min)=>{for(let r=1;r<=60;r++)if(RF(w*FR(r)/u)>=min-2)return r;return 61;}; // reps à faire à w pour tenir u
+// Chaque série compte seule (demandé par Lucas le 01/01/2027) : elle monte d'un cran dès qu'elle atteint le haut de la fourchette, sans attendre les autres.
+// Il faut que la charge suivante soit tenable (2 reps sous le minimum tolérées), d'après le calcul ou parce qu'il l'a déjà faite depuis moins de 6 semaines ;
+// sinon cette série gagne des reps d'abord. Une série montée qui se révèle trop lourde redescend seule. Tout baisse si au moins la moitié des séries est trop lourde.
 function nextFixe(id,x,date){
   const o=nextFixe0(id,x),f=x.forme&&x.forme.fixe;if(!f||!(f.w>0)||date&&date<=f.date)return o; // poids validé après une vidéo
   let S=null,dt='';for(let i=D.sessions.length-1;i>=0&&!S;i--){const e=D.sessions[i].exos.find(z=>z.id===id),L=e?e.sets.filter(s=>s.type==='fixe'&&s.done&&s.weight>0&&s.reps>0):[];if(L.length){S=L;dt=D.sessions[i].date;}}
@@ -1617,16 +1617,22 @@ function nextFixe0(id,x){
   const[S,dt]=der(s=>s.type==='fixe');
   if(!S){ // premier passage : reps déjà faites à ce poids, sinon estimées d'après la dernière séance
     const w=cran(w0??null),[A]=w>0?der(s=>s.weight===w):[null],[B]=w>0?der(s=>s.weight>0):[null],r=A?clamp(pire(A).reps,min,max):B?at(pire(B),w):min;return mets(w,()=>r,'fneuf');}
-  const p=S[S.length-1].weight,w=cran(p),L=S.filter(s=>s.weight===p),up=V.find(v=>v>w+1e-9),dn=[...V].reverse().find(v=>v<w-1e-9),bas=pire(L),g=i=>L[i]||L[L.length-1];
-  const lourd=L.filter(s=>s.feel==='lourd'||s.reps<min-2).length,leger=L.length>=n&&L.every(s=>s.feel==='leger'),plein=L.length>=n&&L.every(s=>s.reps>=max&&s.feel!=='lourd');
-  if(w!==p)return mets(w,()=>w>0?at(bas,w):min,'materiel');
-  if(jours(dt)>21)return mets(w,i=>clamp(g(i).reps,min,max),'pause');
-  if(lourd*2>=L.length&&dn!=null&&w>0)return mets(dn,()=>at(bas,dn),'bas');
-  if(bloque&&plein)return mets(w,()=>max,'bloque');
-  if(!bloque&&(plein||leger)&&up!=null&&w>0&&RF(force(bas)/up)>=min-2)return mets(up,()=>clamp(Math.floor(RF(force(bas)/up)+.2),min-2>0?min-2:1,max),'haut');
-  if(plein)return mets(w,i=>g(i).reps+1,up!=null?'saut':V.length?'max':'liste',V.length&&up==null);
-  return mets(w,i=>g(i).reps>=max?bloque?max:g(i).reps:g(i).reps+(g(i).feel==='lourd'?0:1),'garde');
+  // la série i de la dernière fois ; une série pas faite reprend la précédente
+  const L=S,g=i=>L.find(s=>s.sid==='f'+(i+1))||L.filter(s=>+String(s.sid).slice(1)<=i).pop()||L[L.length-1],bas=Math.min(...L.map(s=>s.weight)),dur=s=>s.feel==='lourd'||s.reps<min-2,trop=L.filter(dur).length*2>=Math.max(L.length,n);
+  const pause=jours(dt)>21;
+  return Array.from({length:n},(_,i)=>{const q=g(i),p=q.weight,w=cran(p),up=V.find(v=>v>w+1e-9),dn=[...V].reverse().find(v=>v<w-1e-9),o=(w,r,why,stuck)=>({w,r,why,stuck});
+    if(w!==p)return o(w,w>0?at(q,w):min,'materiel');
+    if(pause)return o(w,clamp(q.reps,min,max),'pause');
+    if(w>0&&dn!=null&&dur(q)&&(trop||w>bas+1e-9))return o(dn,at(q,dn),'bas');
+    const plein=q.reps>=max&&q.feel!=='lourd';
+    if(bloque&&plein)return o(w,max,'bloque');
+    if(!bloque&&(plein||q.feel==='leger')&&up!=null&&w>0){const r=tientFixe(id,q,up,min);if(r!=null)return o(up,clamp(r,min-2>0?min-2:1,max),'haut');}
+    if(plein)return o(w,q.reps+1,up!=null?'saut':V.length?'max':'liste',V.length&&up==null);
+    return o(w,q.reps>=max?bloque?max:q.reps:q.reps+(q.feel==='lourd'?0:1),'garde');});
 }
+// Reps attendues à la charge suivante, ou null si elle est trop lourde pour l'instant
+function tientFixe(id,q,up,min){const r=RF(force(q)/up),S=D.sessions.filter(z=>jours(z.date)<=42).map(z=>(z.exos.find(e=>e.id===id)||{sets:[]}).sets.filter(s=>s.done&&s.weight===up&&s.reps>0)).filter(L=>L.length).pop(),h=S&&Math.min(...S.map(s=>s.feel==='lourd'?0:s.reps)); // la moins bonne série du dernier jour à cette charge
+  if(r>=min-2)return Math.floor(r+.2);return S&&h>=min-2?h:null;}
 function buildExo(id,day,date){
   if(D.exercises[id].fixe)return{id,sets:nextFixe(id,D.exercises[id],date).map((o,i)=>mk('fixe',o,'f'+(i+1)))};
   if(day==null)day=D.draft?D.draft.day:new Date().getDay();
@@ -1676,14 +1682,14 @@ const FORME={plus:'Ajusté : tu es en forme aujourd\'hui',moins:'Ajusté : ton t
 // Ce que l'app proposera la prochaine fois si la séance s'arrêtait là : même calcul que d'habitude, avec la séance en cours comptée en plus
 function simule(id,sets,day,date){
   D.sessions.push({id:'simu',date,day,exos:[{id,sets}]});try{return buildExo(id,day).sets;}finally{D.sessions.pop();}}
-function prochaine(e,s){if(!D.draft||s.type==='jour'||s.type==='fixe'&&(e.sets.some(z=>z.type==='fixe'&&!z.done)||s!==e.sets.filter(z=>z.type==='fixe').pop())||!s.done||!(s.weight>=0)||!D.exercises[e.id])return null;
+function prochaine(e,s){if(!D.draft||s.type==='jour'||!s.done||!(s.weight>=0)||!D.exercises[e.id])return null;
   return simule(e.id,e.sets.filter(z=>z.done),D.draft.day,D.draft.date).find(z=>z.sid===s.sid)||null;}
 // Combien de reps faire au poids proposé pour passer à la charge suivante
 function palier(id,s,day){
   if(!(s.weight>0)||s.type!=='top'&&s.type!=='back'||!loadsOf(D.exercises[id]).some(v=>v>s.weight))return null;
   for(let r=1;r<=40;r++){const n=simule(id,[{type:s.type,sid:s.type,weight:s.weight,reps:r,done:true,feel:''}],day,today()).find(z=>z.type===s.type);if(n.weight>s.weight)return{r,w:n.weight};}
   return null;}
-function newDraft(day){openX=undefined;D.draft={date:today(),day,at:Date.now(),touched:0,exos:D.plan[day].exos.filter(id=>D.exercises[id]&&!D.exercises[id].deleted).map(i=>buildExo(i,day,today()))};save();}
+function newDraft(day){openX=undefined;D.draft={date:today(),day,at:Date.now(),touched:0,exos:D.plan[day].exos.filter(id=>D.exercises[id]&&!D.exercises[id].deleted).map(i=>buildExo(i,day,today()))};casse0101();save();}
 // Après un changement de charges : les séries pas encore cochées reprennent les nouvelles propositions
 function rebuildUndone(){const d=D.draft;if(!d)return;d.exos.forEach((e,i)=>{if(!D.exercises[e.id])return;const n=buildExo(e.id,d.day,d.date);d.exos[i].sets=e.sets.map((s,j)=>s.done||s.wt||s.reps!=null||!n.sets[j]||n.sets[j].sid!==s.sid?s:n.sets[j]);forme(d.exos[i]);});}
 function refreshExo(id){
@@ -1768,6 +1774,10 @@ function topFirst(L,k){const t=L.findIndex(z=>z[k]==='top'),b=L.findIndex(z=>z[k
 // Séance en cours remise à jour après un changement du programme (fait ici, une fois tout le code chargé)
 if(D.fixDraft){const d=D.draft;if(d){if(!d.exos.some(e=>e.sets.some(z=>z.done)))newDraft(d.day);else{D.plan[d.day].exos.forEach(id=>{if(D.exercises[id]&&!D.exercises[id].deleted&&!d.exos.some(e=>e.id===id))refreshExo(id);});(D.majExos||[]).forEach(id=>{const e=d.exos.find(z=>z.id===id);if(e&&(!D.exercises[id].fixe||!e.sets.some(s=>s.done)))refreshExo(id);});rebuildUndone();}}delete D.fixDraft;delete D.majExos;save();}
 openToday(true);
+// Machine cassée, demandé par Lucas : le vendredi 1er janvier 2027 seulement, tirage horizontal prise serrée à la place du vertical. Le programme ne change pas.
+function casse0101(){const d=D.draft;if(d&&d.casse||today()!=='2027-01-01'||!d||d.date!=='2027-01-01')return;const nm=v=>String(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim(),ex=n=>(Object.values(D.exercises).find(e=>!e.deleted&&nm(e.name)===n)||{}).id,v=ex('tirage vertical prise serree'),h=ex('tirage horizontal prise serree'),i=d.exos.findIndex(e=>e.id===v);
+  if(!v||!h||i<0||d.exos.some(e=>e.id===h)||d.exos[i].sets.some(s=>s.done))return;(d.rempl=d.rempl||{})[h]=v;d.exos[i]=buildExo(h,d.day,d.date);d.casse=1;save();}
+casse0101();
 // App ouverte deux fois : l'autre fenêtre a enregistré, on reprend sa version au lieu de l'écraser
 window.addEventListener('storage',e=>{if(e.key!==LS||!e.newValue)return;try{const n=JSON.parse(e.newValue);if(n&&n.plan){D=n;editing=null;render();}}catch(_){}});
 // Séance commencée (au moins une série cochée) sans rien cocher depuis 2 h : on demande si elle est finie
@@ -1928,7 +1938,7 @@ function parJour(ligne){const ids=Object.keys(D.exercises).filter(k=>!D.exercise
 // --- Page d'un exo : prochain objectif, courbes, vidéos. Les réglages sont derrière une ligne.
 function pProgres(id){const x=D.exercises[id],day=joursDe(id)[0]??curDay(),G=buildExo(id,day).sets,P=[...(x.fixe?[['Série 1','fixe',pts(id,'fixe','f1'),'f1']]:[]),['Top set'+(x.fixe?' (avant)':''),'top',pts(id,'top'),'top'],['Back off'+(x.fixe?' (avant)':''),'back',pts(id,'back'),'back'],...x.slots.filter(z=>z.k==='extra').map(z=>[esc(z.name||'Série bonus'),'extra',pts(id,'extra',z.id),z.id])],but=(k,p)=>{const s=G.find(z=>z.sid===k);return s&&p.length&&!p[0].bw&&s.weight>0&&s.target?est(s.weight,s.target):null;},V=vTous().filter(v=>v.exo===id).sort((a,b)=>a.date+a.id<b.date+b.id?1:-1);
   setTimeout(images);
-  return ptete(x.name)+`<main><h2 style="margin-top:6px">Prochain objectif</h2><div class="obj">${G.filter(s=>s.type!=='extra').map(s=>`<div><span>${setName(s,x)}</span><b>${s.weight==null?'–':fmt(s.weight)+' kg'} × ${s.target}</b><p>${s.type==='fixe'&&s.sid!=='f1'?'':POURQUOI[s.why]||''}</p></div>`).join('')}</div>
+  return ptete(x.name)+`<main><h2 style="margin-top:6px">Prochain objectif</h2><div class="obj">${G.filter(s=>s.type!=='extra').map(s=>`<div><span>${setName(s,x)}</span><b>${s.weight==null?'–':fmt(s.weight)+' kg'} × ${s.target}</b><p>${s.type==='fixe'&&s.sid!=='f1'&&s.why===(G.find(z=>z.sid==='f1')||{}).why?'':POURQUOI[s.why]||''}</p></div>`).join('')}</div>
     ${P.filter(([,k,p])=>k!=='extra'&&(!x.fixe||k==='fixe')||p.length).map(([n,k,p,sid])=>`<div class="gt"><h2 style="margin:0">${n}</h2>${trend(p)}</div><div class="chart">${chart(p,but(sid,p),k==='extra'?[]:formes(id,k))}</div>`).join('')}
     <p class="muted" style="font-size:14px">En kg : ton maximum estimé sur une rep. Maintiens un point pour voir la série. Rond vide : ton prochain objectif.</p>
     ${V.length?'<h2>Vidéos</h2>'+V.map(v=>ligneVideo(v)).join(''):''}
@@ -2015,8 +2025,10 @@ function closePan(){pan=null;render();}
 const mini=(k,v,t)=>`<span class="mini"><button data-p="${k}" data-d="-1" aria-label="${t} : moins">−</button><b>${v}</b><button data-p="${k}" data-d="1" aria-label="${t} : plus">+</button></span>`;
 const ptete=(t,plus)=>`<header><button class="ic" data-p="retour" aria-label="Retour">${I.ret}</button><h1>${esc(t)}</h1>${plus||''}</header>`;
 // Ce qu'il faut réussir pour changer de poids, en poids unique
-function ligneFixe(x,S,bx){const s=S[0];if(!s||s.weight==null)return'';const u=loadsOf(x).find(v=>v>s.weight+1e-9),[min,max]=x.fixe.reps,r=u&&s.weight>0&&!x.fixe.bloque?Math.max(max,montable(s.weight,u,min)):null;
-  return`<div class="lig"><span class="nm">${x.fixe.n} série${x.fixe.n>1?'s':''}${r?`<br><span class="muted" style="font-weight:400">${fmt(u)} kg dès que toutes tes séries sont à ${r} reps.</span>`:''}${bx(s.weight)}</span><b>${fmt(s.weight)} kg × ${S.every(z=>z.target===s.target)?s.target:S.map(z=>z.target).join(', ')}</b></div>`;}
+function ligneFixe(x,S,bx){const L=S.filter(z=>z.type==='fixe');if(!L.length||L[0].weight==null)return'';const b=Math.min(...L.map(z=>z.weight)),u=loadsOf(x).find(v=>v>b+1e-9),[min,max]=x.fixe.reps;let r=null;
+  if(u&&b>0&&!x.fixe.bloque)for(let k=max;k<=60&&r==null;k++)if(tientFixe(x.id,{weight:b,reps:k,feel:''},u,min)!=null)r=k;
+  const un=L.every(z=>z.weight===L[0].weight),reps=L.every(z=>z.target===L[0].target)?L[0].target:L.map(z=>z.target).join(', ');
+  return`<div class="lig"><span class="nm">${x.fixe.n} série${x.fixe.n>1?'s':''}${r?`<br><span class="muted" style="font-weight:400">${x.fixe.n>1?'Une série passe':'Elle passe'} à ${fmt(u)} kg dès qu'elle atteint ${r} reps.${x.fixe.n>1?' Les autres restent.':''}</span>`:''}${un?bx(b):''}</span><b>${un?`${fmt(b)} kg × ${reps}`:L.map(z=>fmt(z.weight)+' kg × '+z.target).join('<br>')}</b></div>`;}
 function pFiche(id){
   const x=D.exercises[id],k=kind(x),m=x.loadsFrom?'link':x.loadMode,L=loadsOf(x),r=rootOf(x);
   const tu=(c,n)=>`<button data-p="mode" data-m="${c}" class="${k===c?'on':''}" aria-pressed="${k===c}">${PIC[c]}${n}</button>`;
