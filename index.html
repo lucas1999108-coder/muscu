@@ -1149,6 +1149,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-v]')
   else if(a==='stop')vidRetour();
   else if(a==='autorise')connect();
   else if(a==='stopdl'){if(DL)DL.stop=true;}
+  else if(a==='touten')await envoieTout();
   else if(a==='force'){for(const j of await IDB.tous('envoi'))if(!j.suppr&&j.err==='wifi'&&(!id||j.id===id))await IDB.put('envoi',{...j,force:1,err:''});attend=0;pousse();}
   else if(!v)return;
   else if(a==='analyse'){if(!await IDB.get('files',id).catch(()=>null)){toast('Cette vidéo est sur ton autre appareil.');return;}lanceAnalyse(id);}
@@ -1214,16 +1215,20 @@ const STOP=new Set(),vEnv=id=>!!vPar(id)&&!STOP.has(id);
 const finieLe=date=>D.sessions.some(s=>s.date===date)&&!(D.draft&&D.draft.date===date&&lancee(D.draft));
 // « Terminer la séance » : toutes les vidéos du jour pas encore parties, refusées comprises, sauf celles que Lucas a annulées
 function envoieSeance(date){const L=vTous().filter(v=>v.date===date&&!v.path&&!v.stop).map(v=>v.id);return{n:L.length,ids:L,va:async()=>{for(const id of L)await enfile(id);}};}
+// « Envoyer les dernières vidéos » : tout ce qui est encore seulement sur ce téléphone. Jamais une vidéo déjà sur Dropbox, déjà en route, ou annulée par Lucas
+async function restantes(){const ici=new Set(await IDB.cles('files')),va=new Set((await IDB.tous('envoi')).filter(j=>!j.suppr&&!j.squel).map(j=>j.id));return vTous().filter(v=>!v.path&&!v.stop&&ici.has(v.id)&&!va.has(v.id)).map(v=>v.id).sort();}
+let TOUT=false;async function envoieTout(){if(TOUT)return;TOUT=true;try{const L=await restantes();for(const id of L)await enfile(id);if(L.length)toast(L.length>1?L.length+' vidéos partent vers Dropbox.':'La vidéo part vers Dropbox.');}finally{TOUT=false;etatEnvoi();}}
 // Annule un envoi : la vidéo, son squelette et sa note restent dans l'app, rien ne reste sur Dropbox
 async function stoppe(id){STOP.add(id);const j=await IDB.get('envoi',id).catch(()=>null);if(!j)return;await IDB.del('envoi',id).catch(()=>{});if(j.bg)await fondStop(j);const v=vPar(id);if(v&&!v.path)await IDB.put('envoi',{id:'x'+id,suppr:j.path}).catch(()=>{});tard(500);etatEnvoi();}
 async function enfile(id){const v=vPar(id);if(!v||v.path)return;STOP.delete(id);try{await IDB.del('envoi','x'+id);if(!await IDB.get('envoi',id))await IDB.put('envoi',{id,path:cheminDe(v),off:0,sid:null,at:Date.now()});}catch(e){}pousse();}
 let POUS=false,ENCORE=false,PROG=null,HP=0,attend=0,HF=0;
 async function etatEnvoi(){const el=$('#pan #venv')||$('#venv');if(!el)return;let L=[];try{L=(await IDB.tous('envoi')).filter(j=>!j.suppr&&!j.photo&&!j.squel);}catch(e){}const id=pan&&pan.t==='video'?pan.id:null;if(!el.isConnected)return;
   if(id){const v=vPar(id),j=L.find(q=>q.id===id);if(!j){const f=v&&!v.path&&await IDB.get('files',id).catch(()=>null);if(!el.isConnected)return;el.innerHTML=f?'<button class="btn vide" data-v="garde">Envoyer la vidéo</button>':v&&v.path?`<p class="muted">Dans ton Dropbox : ${esc(reel(v.path).split('/').slice(1,-1).join(' / '))}</p>`:'';return;}L=[j];}
-  if(!L.length){el.innerHTML='';return;}let p=PROG&&(!id||PROG.id===id)?PROG.p:L[0].size?L[0].off/L[0].size:0,fond=false;
+  let R=[];if(!id)try{R=await restantes();}catch(e){}if(!el.isConnected)return;const tous=R.length?`<button class="btn vide" style="margin:0 0 14px" data-v="touten">${R.length>1?'Envoyer les '+R.length+' dernières vidéos':'Envoyer la dernière vidéo'}</button>`:'';
+  if(!L.length){el.innerHTML=tous;return;}let p=PROG&&(!id||PROG.id===id)?PROG.p:L[0].size?L[0].off/L[0].size:0,fond=false;
   if(!(PROG&&(!id||PROG.id===id))){const B=L.filter(j=>j.bg);if(B.length){let k=0,n=0;for(const j of B){const q=await fondVu(j);n+=j.size||0;k+=q&&!q.result?q.uploaded||0:j.size||0;}p=n?Math.min(1,k/n):0;fond=B.length===L.length;clearTimeout(HF);HF=setTimeout(etatEnvoi,2000);if(!el.isConnected)return;}}
   const etat=!DBX.tok()?'Dropbox pas connecté':L.some(j=>j.err==='plein')?'Dropbox plein':!navigator.onLine?'Attend le réseau':!PROG&&L.some(j=>j.err==='wifi')?'Attend le Wi-Fi':fond?Math.round(p*100)+' %':PROG&&PROG.prep&&(!id||PROG.id===id)?'Allègement':PROG&&(!id||PROG.id===id)?Math.round(p*100)+' %':'En attente';
-  el.innerHTML=`<div class="env"><span>Envoi${L.length>1?' ('+L.length+')':''}</span><i style="--p:${Math.round(p*100)}%"></i><span>${etat}</span></div>${fond?'<p class="muted">Tu peux fermer l\'app, l\'envoi continue.</p>':etat==='Allègement'?'<p class="muted">Garde l\'app ouverte pendant l\'allègement.</p>':''}${etat==='Attend le Wi-Fi'?'<p class="muted">Rouvre l\'app en Wi-Fi : ça partira tout seul.</p><button class="btn2" data-v="force" style="margin-bottom:12px">Envoyer quand même</button>':''}${id?'<button class="btn vide" data-v="stopenv">Annuler l\'envoi</button>':''}`;}
+  el.innerHTML=`<div class="env"><span>Envoi${L.length>1?' ('+L.length+')':''}</span><i style="--p:${Math.round(p*100)}%"></i><span>${etat}</span></div>${fond?'<p class="muted">Tu peux fermer l\'app, l\'envoi continue.</p>':etat==='Allègement'?'<p class="muted">Garde l\'app ouverte pendant l\'allègement.</p>':''}${etat==='Attend le Wi-Fi'?'<p class="muted">Rouvre l\'app en Wi-Fi : ça partira tout seul.</p><button class="btn2" data-v="force" style="margin-bottom:12px">Envoyer quand même</button>':''}${id?'<button class="btn vide" data-v="stopenv">Annuler l\'envoi</button>':''}`+tous;}
 const tard=ms=>{clearTimeout(HP);HP=setTimeout(pousse,ms);};
 async function pousse(){
   if(POUS){ENCORE=true;return;}if(ANAL)return;if(!DBX.tok()||!navigator.onLine||Date.now()<attend){if(Date.now()<attend)tard(attend-Date.now()+100);etatEnvoi();return;}ENCORE=false;POUS=true;
@@ -1727,7 +1732,7 @@ function openToday(launch){
 // Version 3 (22/12/2026) : haltères et disques séparés, reps proposées séparées des reps tapées. Sans effet si déjà fait.
 let asked2h=0;
 let tab='seance',cal=null,setX=null,detX=null,FOC=0,sens='',editing=null,pan=null,doneDay=null;
-const FLAGS=['noDefaults','baseDone','friday1','week1','abs1','week2','fix2','v3','v5','v52','v6','v8','v9','v10','v11','v12','v13','v14','v15','v16'];
+const FLAGS=['noDefaults','baseDone','friday1','week1','abs1','week2','fix2','v3','v5','v52','v6','v8','v9','v10','v11','v12','v13','v14','v15','v16','v17'];
 function mig3(){
   const disc=()=>combos(2);
   Object.entries(D.exercises).forEach(([id,x])=>{if(x.loadMode!=='libre')return;
@@ -1752,6 +1757,10 @@ if(!D.v16){ // demandé par Lucas le 01/01/2027 : élévation frontale en 3 sér
   const x=Object.values(D.exercises).find(e=>!e.deleted&&String(e.name).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()==='elevation frontale');
   if(x&&!x.fixe){x.fixe={n:3,reps:[10,15],w:5};D.majExos=[...(D.majExos||[]),x.id];D.fixDraft=1;}
   D.pending=true;D.v16=true;save();}
+if(!D.v17){ // demandé par Lucas le 01/01/2027 : pec fly plus léger et plus contrôlé, 10 à 12 reps au top set comme aux back offs
+  const x=Object.values(D.exercises).find(e=>!e.deleted&&String(e.name).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()==='pec fly');
+  if(x&&!x.fixe){x.top=[10,12];x.back=[10,12];x.base={...x.base,top:56,back:51.5};D.majExos=[...(D.majExos||[]),x.id];D.fixDraft=1;}
+  D.pending=true;D.v17=true;save();}
 if(!D.v13){ // nouvelle variante d'extension cuff à 15 kg : l'ancien historique est rangé à part, rien n'est effacé (28/12/2026)
   const x=Object.values(D.exercises).find(e=>!e.deleted&&e.name.toLowerCase().trim()==='extension cuff');
   if(x){const old=x.id+'-v1',S=D.sessions.filter(s=>s.date<'2026-12-28'&&s.exos.some(e=>e.id===x.id));
