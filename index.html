@@ -913,7 +913,7 @@ const ligneVideo=(v,sansDate)=>`<button class="vl" data-act="video" data-id="${e
 function vVideo(){
   const L=[...vTous()].sort((a,b)=>a.date+a.id<b.date+b.id?1:-1);
   setTimeout(()=>{images();etatEnvoi();});
-  return`<header><h1>Vidéo</h1>${bMenu()}</header><main><button class="btn" style="margin:6px 0 14px" data-v="neuf">Nouvelle vidéo</button><div id="venv"></div>
+  return`<header><h1>Vidéo</h1>${bMenu()}</header><main><button class="btn" style="margin:6px 0 14px" data-v="neuf">Nouvelle vidéo</button><div id="venv"></div>${avisDbx()}
     ${L.length?L.map(v=>ligneVideo(v)).join(''):`<div class="empty muted">Filme une série où tu ne te sens pas bien.</div>`}</main>`;}
 const jourTxt=d=>{const[y,m,j]=d.split('-');return d===today()?'Aujourd\'hui':+j+' '+MOIS[m-1]+(+y!==new Date().getFullYear()?' '+y:'');};
 // Images de la liste : rangées à part, pour ne pas relire tous les squelettes ; gardées en mémoire une fois lues
@@ -964,7 +964,7 @@ function blocMontee(v,R){const x=D.exercises[v.exo],m=R&&R.montee;if(!m||v.manq|
 const serieJ=v=>{const d=D.draft;if(!d||v.date!==d.date||!(v.n>0)||v.note==null&&v.raison!=='vue'&&v.raison!=='reps')return null;const e=d.exos.find(e=>e.id===v.exo),s=e&&e.sets.find(z=>z.type===v.type);return s&&s.reps!==v.n?{e,s}:null;};
 function pRes(id){const v=vPar(id);if(!v)return ptete('Vidéo')+'<main><p class="muted">Vidéo supprimée.</p></main>';
   const x=D.exercises[v.exo],R=regleDe(x),bon=v.etat==='fini'&&(v.note!=null||v.raison==='regle'||v.raison==='vue'||v.raison==='reps'),ra=v.raison==='cache'&&R?[CACHES[v.point]||R.membre,RAISONS.cache[1]]:RAISONS[v.raison],vieux=!(v.ver>=2);
-  let h=ptete(nomV(v))+`<main><p class="muted" style="margin:0 0 8px">${jourTxt(v.date)} · ${TYPES[v.type]}${v.w>0?' · '+fmt(v.w)+' kg':''}</p><div class="vb" style="aspect-ratio:9/16;width:min(100%,31.5vh)"><video muted playsinline loop preload="auto"></video><canvas></canvas><p></p><button class="tap" data-v="pause" aria-label="Pause ou lecture"></button></div><div class="lec"><input type="range" min="0" max="1000" value="0" aria-label="Avancer dans la vidéo"><span>0:00</span></div>`;
+  let h=ptete(nomV(v))+`<main><p class="muted" style="margin:0 0 8px">${jourTxt(v.date)} · ${TYPES[v.type]}${v.w>0?' · '+fmt(v.w)+' kg':''}</p><div class="vb" style="aspect-ratio:9/16;width:min(100%,31.5vh)"><video muted playsinline loop preload="auto"></video><canvas></canvas><p></p><button class="tap" data-v="pause" aria-label="Pause ou lecture"></button></div><div class="lec"><input type="range" min="0" max="1000" value="0" aria-label="Avancer dans la vidéo"><span>0:00</span></div>${v.path?avisDbx():''}`;
   if(v.etat!=='fini')h+='<button class="btn" data-v="analyse">Analyser</button>';
   else if(!bon)h+=`<div class="refu"><h2>${v.raison==='zero'?'Pas de note':'Vidéo pas fiable, refilme'}</h2><p><b>${esc(ra?ra[0]:'Suivi impossible')}</b>${v.t!=null?`, à ${mnS(v.t)}`:''}</p><p class="muted">${esc(vieux?'Le suivi du corps a été amélioré depuis : recalcule avant de refilmer.':ra?ra[1]:'')}</p></div>${vieux?'<button class="btn" data-v="recalc">Recalculer</button>':''}<button class="btn${vieux?' vide':''}" data-v="refilme">Refilmer</button>`;
   else if(v.note==null&&!v.n)h+=`<p class="muted" style="margin:16px 0">${v.raison==='vue'?'De face, pas de note. Refilme de profil pour en avoir une.':R?'Les règles de cet exo existent maintenant.':'Les règles de cet exo ne sont pas encore écrites. Pas de note.'}</p>${v.raison==='regle'&&R?'<button class="btn" data-v="note">Noter cette vidéo</button>':''}`;
@@ -1004,7 +1004,7 @@ const doux=(s,i)=>{const p=corpsA(s,i),a=i>0&&s.t[i]-s.t[i-1]<120?corpsA(s,i-1):
 async function lecteur(id){const L=LEC={fin:false},v=vPar(id),b=$('#pan .vb'),el=L.v=b.querySelector('video'),cv=b.querySelector('canvas'),msg=b.querySelector('p');
   const f=await IDB.get('files',id).catch(()=>null);let s=await IDB.get('poses',id).catch(()=>null);if(L.fin)return;
   if(f)el.src=L.url=URL.createObjectURL(f.blob);
-  else if(v.path){msg.textContent='Chargement';try{const r=await rpc('files/get_temporary_link',{path:v.path});if(L.fin)return;if(r&&r.ok)el.src=(await r.json()).link;else msg.textContent=!r?'Connecte Dropbox pour revoir la vidéo':r.status===409?'Vidéo introuvable dans ton Dropbox':'Vidéo indisponible';}catch(e){if(!L.fin)msg.textContent='Pas de réseau';}}
+  else if(v.path){msg.textContent='Chargement';try{const r=await rpc('files/get_temporary_link',{path:v.path});if(L.fin)return;if(r&&r.ok)el.src=(await r.json()).link;else msg.textContent=refusDbx(r);}catch(e){if(!L.fin)msg.textContent='Pas de réseau';}}
   else msg.textContent='Vidéo pas encore envoyée par ton autre appareil';
   if(!s&&v.path)try{const r=await api('https://content.dropboxapi.com/2/files/download',{path:v.path.replace(/\.[^.]+$/,'')+'.squelette.json'});if(r&&r.ok){s=lisSquelette(await r.json());if(s)gardePoses({...s,id});}}catch(e){}
   if(L.fin)return;
@@ -1042,15 +1042,16 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-v]')
   else if(a==='filme')prendFichier(true);
   else if(a==='galerie')prendFichier(false);
   else if(a==='stop')vidRetour();
+  else if(a==='autorise')connect();
   else if(a==='force'){for(const j of await IDB.tous('envoi'))if(!j.suppr&&j.err==='wifi'&&(!id||j.id===id))await IDB.put('envoi',{...j,force:1,err:''});attend=0;pousse();}
   else if(!v)return;
   else if(a==='analyse'){if(!await IDB.get('files',id).catch(()=>null)){toast('Cette vidéo est sur ton autre appareil.');return;}lanceAnalyse(id);}
   else if(a==='note'){if(!await renote(id)){toast('Squelette introuvable sur ce téléphone.');return;}vidRefais();}
   else if(a==='pause'){const l=LEC&&LEC.v;if(!l||!l.getAttribute('src'))return;if(l.paused)l.play().catch(()=>{});else l.pause();}
   else if(a==='recalc'){if(ANAL){toast('Une analyse est déjà en cours.');return;}
-    if(!await IDB.get('files',id).catch(()=>null)){if(!v.path){toast('Cette vidéo est sur ton autre appareil.');return;}
+    if(!await IDB.get('files',id).catch(()=>null)){if(!v.path){toast('Cette vidéo est sur ton autre appareil.');return;}if(DBX.vieux()){toast('Autorise d\'abord Dropbox.','Autoriser',connect);return;}
       if(!await confirmBox('La vidéo n\'est plus sur ce téléphone. La reprendre de ton Dropbox'+(v.size?' ('+Math.max(1,Math.round(v.size/1e6))+' Mo)':'')+' ?','Reprendre'))return;toast('Téléchargement en cours, reste sur cette page.');
-      let B=null;try{const r=await api('https://content.dropboxapi.com/2/files/download',{path:v.path});if(r&&r.ok)B=await r.blob();}catch(e){}if(!B||!B.size){toast('Téléchargement impossible. Réessaie avec du réseau.');return;}
+      let B=null,m='Téléchargement coupé. Réessaie en Wi-Fi.';try{const r=await api('https://content.dropboxapi.com/2/files/download',{path:v.path});if(r&&r.ok)B=await r.blob();else m=refusDbx(r)+'.';}catch(e){}if(!B||!B.size){toast(m);return;}
       if(!vPar(id))return;try{await IDB.put('files',{id,blob:B,envoye:Date.now()});}catch(e){toast('Pas assez de place sur le téléphone pour cette vidéo.');return;}if(!pan||pan.id!==id)return;}
     lanceAnalyse(id);}
   else if(a==='coupe'){const s=await IDB.get('poses',id).catch(()=>null),l=LEC&&LEC.v,dur=l&&l.duration<1e6&&l.duration||s&&s.t[s.t.length-1]/1000||0;if(!(dur>4)){toast(dur?'Vidéo trop courte pour la couper.':'Attends que la vidéo soit chargée.');return;}
@@ -2219,12 +2220,19 @@ async function oauthReturn(){
   try{
     const r=await fetch('https://api.dropboxapi.com/oauth2/token',{method:'POST',body:new URLSearchParams({code,grant_type:'authorization_code',
       client_id:localStorage.getItem('muscu-pkce-k')||DBX.key(),code_verifier:localStorage.getItem('muscu-pkce'),redirect_uri:DBX.redir()})});
-    const j=await r.json();if(!r.ok)throw j;
+    const j=await r.json();if(!r.ok)throw j;const av=DBX.tok(),neuf=(localStorage.getItem('muscu-pkce-k')||DBX.key())===DBX.neuve;
+    // Autorisations oubliées sur le site de Dropbox : on garde l'ancienne connexion plutôt que de perdre la sauvegarde
+    if(neuf&&j.scope&&!['files.content.read','files.content.write'].every(x=>j.scope.split(' ').includes(x))){alerteDbx('Il manque une permission. Dans la console Dropbox, onglet Permissions, coche files.content.read et files.content.write, puis Submit. Ensuite, appuie encore sur Autoriser.');return;}
     DBX.set({access:j.access_token,refresh:j.refresh_token,exp:Date.now()+j.expires_in*1000,k:localStorage.getItem('muscu-pkce-k')||DBX.key()});localStorage.removeItem('muscu-pkce-k');render();
     localStorage.removeItem('muscu-pkce');
+    if(neuf&&av&&av.k!==DBX.neuve&&D.linked){let o=null;try{o=await lire();}catch(e){}if(!o||!o.j){DBX.set(av);render();alerteDbx(o?'Dropbox ne montre pas ton dossier. L\'app Dropbox doit être créée avec « Full Dropbox ». L\'ancienne connexion est gardée.':'Dropbox ne répond pas. L\'ancienne connexion est gardée. Réessaie dans un moment.');return;}}
     toast('Dropbox connecté.');await restore(false);
   }catch(e){toast('Connexion Dropbox impossible.','Réessayer',connect);}
 }
+const alerteDbx=m=>confirmBox(m,'Compris');
+// Tant que le nouvel accès n'est pas donné : l'explication et le bouton restent affichés là où il manque
+const avisDbx=()=>DBX.vieux()?'<p class="muted" style="margin:0 0 8px">Autorise Dropbox pour revoir tes vidéos et les envoyer dans « Suivi vidéo ».</p><button class="btn" style="margin-bottom:14px" data-v="autorise">Autoriser Dropbox</button>':'';
+const refusDbx=r=>DBX.vieux()?'Autorise Dropbox pour revoir la vidéo':!DBX.tok()?'Connecte Dropbox pour revoir la vidéo':!r||r.status===401||r.status===403?'Dropbox refuse l\'accès à la vidéo':r.status===409?'Vidéo introuvable dans ton Dropbox':'Vidéo indisponible';
 function expired(){render();toast('Connexion Dropbox expirée.','Se reconnecter',connect);}
 async function access(){
   const t=DBX.tok();if(!t)return null;
