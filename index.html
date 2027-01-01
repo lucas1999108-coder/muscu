@@ -1721,7 +1721,7 @@ function openToday(launch){
 // Version 3 (22/12/2026) : haltères et disques séparés, reps proposées séparées des reps tapées. Sans effet si déjà fait.
 let asked2h=0;
 let tab='seance',cal=null,setX=null,detX=null,FOC=0,sens='',editing=null,pan=null,doneDay=null;
-const FLAGS=['noDefaults','baseDone','friday1','week1','abs1','week2','fix2','v3','v5','v52','v6','v8','v9','v10','v11','v12','v13','v14','v15'];
+const FLAGS=['noDefaults','baseDone','friday1','week1','abs1','week2','fix2','v3','v5','v52','v6','v8','v9','v10','v11','v12','v13','v14','v15','v16'];
 function mig3(){
   const disc=()=>combos(2);
   Object.entries(D.exercises).forEach(([id,x])=>{if(x.loadMode!=='libre')return;
@@ -1742,6 +1742,10 @@ if(!D.v15){ // demandé par Lucas le 31/12/2026 : 2e back off à l'élévation f
   const x=Object.values(D.exercises).find(e=>!e.deleted&&String(e.name).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()==='elevation frontale');
   if(x&&!x.fixe&&x.slots.filter(z=>z.k==='back').length===1){x.slots.splice(x.slots.findIndex(z=>z.k==='back')+1,0,{k:'back'});D.majExos=[...(D.majExos||[]),x.id];D.fixDraft=1;}
   D.pending=true;D.v15=true;save();}
+if(!D.v16){ // demandé par Lucas le 01/01/2027 : élévation frontale en 3 séries identiques à 5 kg, 10 à 15 reps, ni top set ni back off
+  const x=Object.values(D.exercises).find(e=>!e.deleted&&String(e.name).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()==='elevation frontale');
+  if(x&&!x.fixe){x.fixe={n:3,reps:[10,15],w:5};D.majExos=[...(D.majExos||[]),x.id];D.fixDraft=1;}
+  D.pending=true;D.v16=true;save();}
 if(!D.v13){ // nouvelle variante d'extension cuff à 15 kg : l'ancien historique est rangé à part, rien n'est effacé (28/12/2026)
   const x=Object.values(D.exercises).find(e=>!e.deleted&&e.name.toLowerCase().trim()==='extension cuff');
   if(x){const old=x.id+'-v1',S=D.sessions.filter(s=>s.date<'2026-12-28'&&s.exos.some(e=>e.id===x.id));
