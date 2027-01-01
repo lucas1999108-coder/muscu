@@ -555,10 +555,12 @@ const ANA=(()=>{
     // Chaque image : bonne ou non, et pourquoi
     const os=[[R.angle[0],R.angle[1]],[R.angle[1],R.angle[2]]],lg=os.map(([a,b])=>med(F.filter(f=>f.p).map(f=>d2(pt(f,a),pt(f,b)))));
     const demande=cache?R.utiles:R.utiles.concat(R.autres);
+    // La confiance du modèle clignote d'une image à l'autre : un point faible compte s'il est bien vu à moins de 0,4 s. Caché plus longtemps, il ne compte pas.
+    const voit=(i,q)=>{const z=pt(F[i],q)[2];if(z>=VU)return true;if(z<.15)return false;for(const pas of[-1,1])for(let j=i+pas;F[j]&&Math.abs(F[j].t-F[i].t)<=.4;j+=pas)if(F[j].p&&pt(F[j],q)[2]>=VU)return true;return false;};
     const mal=F.map((f,i)=>{if(!f.p)return'perdu';
       // un point annexe hors du cadre (épaule coupée au bord) se traite comme un point caché : la note se fait sans lui
       let h='';for(const q of demande)if(hors(pt(f,q))){if(R.utiles.includes(q))return'cadre';cachees.push({t:f.t,q});h='cache';}
-      for(const q of demande)if(pt(f,q)[2]<VU){cachees.push({t:f.t,q});h='cache';}if(h)return h;
+      for(const q of demande)if(!voit(i,q)){cachees.push({t:f.t,q});h='cache';}if(h)return h;
       for(let k=0;k<2;k++){const l=d2(pt(f,os[k][0]),pt(f,os[k][1]))/lg[k];if(l<.5||l>1.7)return'saut';}
       const g=F[i-1];if(g&&g.p){const dt=Math.max(1,(f.t-g.t)/PAS);for(const q of R.utiles)if(d2(pt(f,q),pt(g,q))>tors*(q===R.angle[2]?.55:.3)*dt)return'saut';}
       return'';});
@@ -726,6 +728,33 @@ const ANA=(()=>{
 if(typeof module!=='undefined')module.exports=ANA;
 </script>
 <script>
+// ---------- Squelette affiché sans tremblement ----------
+// Même calcul pour tous les exercices. Pour l'œil seulement : la note lit les points d'origine.
+// 1. chaque point suit une courbe douce (±4 images), un point qui saute compte presque rien ; 2. un os ne change pas de longueur d'un coup.
+const LISSE=(()=>{
+  const OS=[[23,25],[25,27],[24,26],[26,28],[11,13],[13,15],[12,14],[14,16],[27,29],[27,31],[28,30],[28,32]],SUITE={25:[27,29,31],27:[29,31],26:[28,30,32],28:[30,32],13:[15],14:[16]},PTS=[11,12,13,14,15,16,23,24,25,26,27,28,29,30,31,32],D=4;
+  const med=a=>{const b=a.slice().sort((x,y)=>x-y);return b.length?b[b.length>>1]:0;};
+  function courbe(T,X,Y,V,i,ech,G){ // parabole locale, au sens des moindres carrés pondérés
+    const P=[];for(let j=Math.max(0,i-D);j<=Math.min(T.length-1,i+D);j++){if(X[j]==null)continue;const d=(T[j]-T[i])/1000;if(Math.abs(d)>.34)continue;P.push([d,X[j],Y[j],V[j]]);}
+    if(P.length<4)return null;let c=G||[med(P.filter(q=>Math.abs(q[0])<.15).map(q=>q[1])),med(P.filter(q=>Math.abs(q[0])<.15).map(q=>q[2])),0,0,0,0];
+    for(let tour=0;tour<3;tour++){const S=[0,0,0,0,0],A=[0,0,0],B=[0,0,0];
+      for(const[d,x,y,v]of P){const fx=c[0]+c[2]*d+c[4]*d*d,fy=c[1]+c[3]*d+c[5]*d*d,r=Math.hypot(x-fx,y-fy)/ech,k=1-Math.pow(Math.abs(d)/.36,3),w=Math.max(.05,v)**2*k*k*k/(1+r*r)**2;
+        let p=w;for(let e=0;e<5;e++){S[e]+=p;if(e<3){A[e]+=p*x;B[e]+=p*y;}p*=d;}}
+      const r=S[0]*1e-7;S[2]+=r*.01;S[4]+=r*.01;const m=(a,b,c,d,e,f,g,h,i)=>a*(e*i-f*h)-b*(d*i-f*g)+c*(d*h-e*g),[a,b,q,e,f]=S,det=m(a,b,q,b,q,e,q,e,f);if(!(Math.abs(det)>1e-14))break;
+      const so=R=>[m(R[0],b,q,R[1],q,e,R[2],e,f)/det,m(a,R[0],q,b,R[1],e,q,R[2],f)/det,m(a,b,R[0],b,q,R[1],q,e,R[2])/det],x=so(A),y=so(B);c=[x[0],y[0],x[1],y[1],x[2],y[2]];}
+    return c;}
+  // T en ms, C[i] = 33 points [x,y,vu] ou null
+  return function(T,C){const n=T.length,tr=med(C.filter(Boolean).map(p=>Math.max(Math.hypot(p[11][0]-p[23][0],p[11][1]-p[23][1]),Math.hypot(p[12][0]-p[24][0],p[12][1]-p[24][1]))))||100,O=C.map(p=>p&&p.map(q=>q.slice()));
+    for(const k of PTS){const X=C.map(p=>p?p[k][0]:null),Y=C.map(p=>p?p[k][1]:null),V=C.map(p=>p?p[k][2]:0);
+      for(let i=0;i<n;i++){if(!C[i])continue;const c=courbe(T,X,Y,V,i,tr*.05);if(c){O[i][k][0]=c[0];O[i][k][1]=c[1];}}}
+    for(const[a,b]of OS){const L=O.map((p,i)=>p?Math.hypot(p[b][0]-p[a][0],p[b][1]-p[a][1]):null);
+      const R=L.map((l,i)=>{if(l==null)return null;const w=[];for(let j=i;j>=0&&T[i]-T[j]<=1500;j--)if(L[j]!=null)w.push(L[j]);for(let j=i+1;j<n&&T[j]-T[i]<=1500;j++)if(L[j]!=null)w.push(L[j]);return med(w);});
+      for(let i=0;i<n;i++){if(L[i]==null||L[i]<1)continue;const v=Math.max(R[i]*.88,Math.min(R[i]*1.12,L[i])),p=O[i],f=v/L[i]-1;if(!f)continue;const dx=(p[b][0]-p[a][0])*f,dy=(p[b][1]-p[a][1])*f;for(const k of[b,...SUITE[b]||[]]){p[k][0]+=dx;p[k][1]+=dy;}}}
+    return O;};
+})();
+if(typeof module!=='undefined')module.exports=LISSE;
+</script>
+<script>
 'use strict';
 // ================= Vidéos : choix, analyse, résultat, envoi sur Dropbox =================
 // Les règles de chaque exo sont dans regles.js, le calcul dans analyse.js. Tout se passe sur le téléphone.
@@ -790,20 +819,22 @@ async function mp4Info(b){
   }catch(e){}return R;}
 
 // ---------- Suivi du corps : MediaPipe Pose, fichiers dans pose/, chargés à la première analyse puis gardés ----------
-const POSEC='muscu-pose-2',PF=[['pose.js',47089],['pose_web.binarypb',1007],['pose_solution_packed_assets_loader.js',8002],['pose_solution_simd_wasm_bin.js',276478],['pose_solution_packed_assets.data',2962288],['pose_solution_simd_wasm_bin.wasm',6104372],['pose_landmark_full.tflite',6440512],['mediabunny.min.mjs',767157]];
+const POSEC='muscu-pose-2',PF=[['pose.js',47089],['pose_web.binarypb',1007],['pose_solution_packed_assets_loader.js',8002],['pose_solution_simd_wasm_bin.js',276478],['pose_solution_packed_assets.data',2962288],['pose_solution_simd_wasm_bin.wasm',6104372],['mediabunny.min.mjs',767157]];
+// Modèle le plus précis. S'il ne marche pas ou s'il est trop lent sur ce téléphone, l'app prend le moyen pendant 7 jours.
+const MODELES=[['pose_landmark_heavy.tflite',27709200],['pose_landmark_full.tflite',6440512]],FORT=()=>!(Date.now()-(+localStorage.getItem('muscu-moyen')||0)<6048e5);
 const poseU=f=>new URL('pose/'+f,location.href.split(/[?#]/)[0]).href;
 // Adresse de la copie gardée sur le téléphone (à défaut, l'adresse en ligne) : l'analyse marche alors sans aucun réseau
 const LOC={};const loc=f=>LOC[f]||poseU(f);
 async function local(f){if(LOC[f]||!window.caches)return;const r=await(await caches.open(POSEC)).match(poseU(f));if(r)LOC[f]=URL.createObjectURL(new Blob([await r.blob()],{type:/\.m?js$/.test(f)?'text/javascript':/wasm$/.test(f)?'application/wasm':'application/octet-stream'}));}
 async function chargePose(av,stop){
-  const tout=PF.reduce((a,f)=>a+f[1],0);let fait=0;
+  const M=FORT()?MODELES:[MODELES[1]],L0=[...PF,...M],tout=L0.reduce((a,f)=>a+f[1],0);let fait=0;
   // tous les fichiers en même temps ; ceux déjà reçus sont gardés, même si un autre échoue
   if(window.caches){const c=await caches.open(POSEC),vieille=await caches.has('muscu-pose-1')?await caches.open('muscu-pose-1'):null;let mort=false;const plus=k=>{fait+=k;if(!mort)av(Math.min(1,fait/tout));};
-    try{await Promise.all(PF.map(async([f,n])=>{const u=poseU(f);if(stop())throw 'stop';
+    try{await Promise.all(L0.map(async([f,n])=>{const u=poseU(f);if(stop())throw 'stop';
       if(vieille&&!await c.match(u)){const q=await vieille.match(u);if(q)await c.put(u,q);} // déjà téléchargé par la version d'avant
       if(LOC[f]||await c.match(u)){await local(f);plus(n);return;}
       const r=await fetch(u,{cache:'no-cache'});if(!r.ok)throw 'reseau';const rd=r.body.getReader(),L=[];let k=0;for(;;){const q=await rd.read();if(q.done)break;if(stop()){rd.cancel();throw 'stop';}L.push(q.value);k+=q.value.length;plus(q.value.length);}
-      if(k!==n)throw 'reseau';await c.put(u,new Response(new Blob(L),{headers:{'Content-Type':r.headers.get('content-type')||'application/octet-stream'}}));await local(f);}));if(vieille)await caches.delete('muscu-pose-1');}
+      if(k!==n)throw 'reseau';await c.put(u,new Response(new Blob(L),{headers:{'Content-Type':r.headers.get('content-type')||'application/octet-stream'}}));await local(f);}));if(vieille)await caches.delete('muscu-pose-1');for(const m of MODELES)if(!M.includes(m))await c.delete(poseU(m[0]));}
     finally{mort=true;}}
   if(!window.Pose)await new Promise((ok,ko)=>{const s=document.createElement('script');s.src=loc('pose.js');s.onload=ok;s.onerror=()=>{s.remove();ko('reseau');};document.head.appendChild(s);});
 }
@@ -818,15 +849,25 @@ async function litSuite(blob,debut,image){
     for await(const s of new M.VideoSampleSink(tr).samples()){try{const t=s.timestamp;if(t<0||t<=der||t<k*ANA.PAS-Math.min(.02,(s.duration||.033)/2))continue;der=t;k=Math.max(k+1,Math.floor(t/ANA.PAS)+1);vu++;await image(t,g=>s.draw(g,0,0,g.canvas.width,g.canvas.height),dur);}finally{s.close();}}
     inp.dispose();return vu>1;
   }catch(e){try{inp&&inp.dispose();}catch(_){}if(typeof e==='string')throw e;return false;}}
-async function ouvrePose(){
+async function ouvrePose(niv){
   const P=new Pose({locateFile:f=>loc(f)});let out=null;
-  P.setOptions({modelComplexity:1,smoothLandmarks:false,enableSegmentation:false,minDetectionConfidence:.5,minTrackingConfidence:.5});
+  P.setOptions({modelComplexity:niv??(FORT()?2:1),smoothLandmarks:false,enableSegmentation:false,minDetectionConfidence:.5,minTrackingConfidence:.5});
   P.onResults(r=>{out=r.poseLandmarks||null;});
   await delai(P.initialize(),60000,'suivi');let n=0;
   return{voit:async(img,ms)=>{out=null;await delai(P.send({image:img},ms),n++?20000:90000,'suivi');return out;},ferme:()=>{try{const q=P.close();if(q&&q.catch)q.catch(()=>{});}catch(e){}}};
 }
 
 // ---------- Analyse ----------
+// Confiance d'une image : le point le moins bien vu parmi ceux de l'exo, du côté le mieux vu
+const surP=(p,R)=>p?Math.max(...[0,1].map(c=>Math.min(...R.utiles.map(q=>p[ANA.PT[q][c]][2])))):0;
+// Le modèle précis décroche parfois pendant une demi-seconde, surtout corps allongé. Ces images sont relues par le modèle moyen, et la meilleure lecture est gardée.
+async function rattrape(F,G,R,W,H,av,stop){
+  const L=[...G.keys()].sort((a,b)=>a-b);if(!L.length)return;let S=null;
+  try{S=await ouvrePose(1);const cv=document.createElement('canvas');cv.width=W;cv.height=H;const cx=cv.getContext('2d');let n=0;
+    for(const i of L){if(stop())throw 'stop';const{b,ms}=G.get(i),im=await createImageBitmap(b);cx.drawImage(im,0,0);im.close();const r=await S.voit(cv,ms),p=r&&r.map(q=>[q.x*W,q.y*H,q.visibility??1]),s=surP(F[i].p,R);
+      if(s<.3&&surP(p,R)>s+.15)F[i].p=p;av(++n/L.length);}
+  }catch(e){if(e==='stop')throw e;}finally{if(S)S.ferme();}}
+const LENT=900; // ms par image : au-delà, 30 s de vidéo demandent plus de 7 min
 let ANAL=null; // analyse en cours : {id, stop, p}
 const vidOccupe=()=>!!ANAL;
 const evt=(el,ok,ms,ko='error')=>new Promise((res,rej)=>{let h;const f=()=>{clearTimeout(h);el.removeEventListener(ok,a);el.removeEventListener(ko,b);},a=()=>{f();res();},b=()=>{f();rej('lecture');};el.addEventListener(ok,a);el.addEventListener(ko,b);h=setTimeout(()=>{f();rej('lecture');},ms);});
@@ -839,26 +880,28 @@ async function analyseVideo(id){
   const e=vPar(id);if(!e||ANAL)return;const J=ANAL={id,stop:false,p:0};let suivi=null,url='',verrou=null,vu=null;const stop=()=>J.stop;
   const boite=()=>$('#pan .vb'),avance=(p,t)=>{J.p=p;const b=$('#pan .env');if(b){b.querySelector('i').style.setProperty('--p',Math.round(p*100)+'%');b.querySelector('span').textContent=t||Math.round(p*100)+' %';}};
   const veille=async()=>{try{if(navigator.wakeLock&&!document.hidden)verrou=await navigator.wakeLock.request('screen');}catch(x){}};vu=()=>{if(!document.hidden)veille();};document.addEventListener('visibilitychange',vu);veille();
-  let fin=null,F=[];
+  let fin=null,F=[];const R0=regleDe(D.exercises[e.exo]);
   try{
     const f=await IDB.get('files',id);if(!f)throw 'lecture';const info=await mp4Info(f.blob);if(stop())throw 'stop';
     if(info.tournage&&info.fps&&info.tournage>info.fps*1.4)throw 'ralenti';
     const v=$('#pan .vb video'),dess=$('#pan .vb canvas');if(!v)throw 'stop';
-    let W=0,H=0,cv,cx,px,lum=128,i=0,img0=null,base=1,ms=0;const ic=document.createElement('canvas');
+    let W=0,H=0,cv,cx,px,lum=128,i=0,tps=0,G=new Map(),cache0=false,img0=null,base=1,ms=0;const ic=document.createElement('canvas');
     const debut=async(w,h,dur)=>{if(!(w>0&&h>0))throw 'codec';if(!(dur>0))throw 'lecture';if(dur>MAXS)throw 'longue';
-      const k=Math.min(1,COTE/Math.max(w,h));W=Math.max(2,Math.round(w*k/2)*2);H=Math.max(2,Math.round(h*k/2)*2);F=[];i=0;img0=null;base=ms+1; // le suivi veut des heures toujours croissantes, même si on recommence
+      const k=Math.min(1,COTE/Math.max(w,h));W=Math.max(2,Math.round(w*k/2)*2);H=Math.max(2,Math.round(h*k/2)*2);F=[];i=0;G.clear();cache0=false;img0=null;base=ms+1; // le suivi veut des heures toujours croissantes, même si on recommence
       cv=document.createElement('canvas');cv.width=W;cv.height=H;cx=cv.getContext('2d');const pt=document.createElement('canvas');pt.width=pt.height=16;px=pt.getContext('2d',{willReadFrequently:true});ic.height=216;ic.width=Math.round(216*W/H);
       const b=boite();if(b){b.style.aspectRatio=W+'/'+H;b.style.width=`min(100%, ${56*W/H}vh)`;}dess.width=W;dess.height=H;
       if(!suivi)suivi=await ouvrePose();};
     const image=async(t,peint,dur)=>{
-      if(document.hidden)await new Promise(ok=>{const q=()=>{if(!document.hidden||J.stop){document.removeEventListener('visibilitychange',q);ok();}};document.addEventListener('visibilitychange',q);});
+      if(document.hidden)cache0=true;if(document.hidden)await new Promise(ok=>{const q=()=>{if(!document.hidden||J.stop){document.removeEventListener('visibilitychange',q);ok();}};document.addEventListener('visibilitychange',q);});
       if(stop())throw 'stop';peint(cx);
       if(i++%5===0){px.drawImage(cv,0,0,16,16);const d=px.getImageData(0,0,16,16).data;let s=0;for(let j=0;j<d.length;j+=4)s+=.3*d[j]+.59*d[j+1]+.11*d[j+2];lum=s/256;}
       const L=await suivi.voit(cv,ms=base+Math.round(t*1000));if(stop())throw 'stop';
       const p=L&&L.map(q=>[q.x*W,q.y*H,q.visibility??1]);F.push({t,p,lum});
+      if(FORT()&&R0){const n=F.length-1;if(cv.toBlob)G.set(n,{b:await new Promise(ok=>cv.toBlob(ok,'image/jpeg',.9)),ms});const m=n-10;if(m>=0&&!F.slice(m).some(f=>surP(f.p,R0)<.3))G.delete(m);}
       const g=dess.getContext('2d');g.drawImage(cv,0,0);squelette(g,p,W,H,null);
       if(p&&(!img0||Math.abs(t-dur/2)<Math.abs(img0-dur/2))){img0=t;ic.getContext('2d').drawImage(dess,0,0,ic.width,216);}
-      avance(.05+.95*Math.min(1,t/dur));};
+      avance(.05+(FORT()?.85:.95)*Math.min(1,t/dur));
+      if(FORT()&&i===1)tps=performance.now();if(FORT()&&i===21&&!cache0&&performance.now()-tps>20*LENT)throw 'suivi';};
     avance(0,'Préparation');await chargePose(p=>avance(p*.05,'Préparation'),stop);
     if(!await litSuite(f.blob,debut,image)){ // secours : le lecteur du téléphone, image par image
       url=URL.createObjectURL(f.blob);v.muted=true;v.src=url;try{await evt(v,'loadeddata',20000);}catch(x){throw 'codec';}
@@ -869,7 +912,8 @@ async function analyseVideo(id){
         if(m==null)rate++;const ti=m==null?(rate>5&&rate===q+1?t:null):m; // aucune nouvelle image : la vidéo a une cadence plus lente
         if(ti!=null&&ti>der+1e-4){der=ti;await image(ti,g=>g.drawImage(v,0,0,W,H),dur);}}}
     if(F.length<2)throw 'lecture';
-    const R=regleDe(D.exercises[e.exo]);let r;
+    if(FORT()&&R0){for(let m=Math.max(0,F.length-10);m<F.length;m++)if(!F.slice(m).some(f=>surP(f.p,R0)<.3))G.delete(m);if(G.size){suivi.ferme();suivi=null;await rattrape(F,G,R0,W,H,p=>avance(.9+.1*p),stop);}}
+    const R=R0;let r;
     if(!R){r={ok:true,note:null,raison:'regle',cote:0};if(F.filter(f=>f.p).length<F.length*.25)r={ok:false,note:null,raison:F[0].lum<45?'sombre':'personne'};}
     else r=ANA.analyse(F,R,{cache:e.cache,vue:e.vue,w:W,h:H,coupe:e.coupe});
     const img=img0==null?'':ic.toDataURL('image/jpeg',.7); // image de la liste : au milieu de la série
@@ -878,6 +922,7 @@ async function analyseVideo(id){
   }catch(x){fin=x==='stop'?null:{ok:false,note:null,raison:RAISONS[x]?x:x==='reseau'?'reseau':'suivi'};}
   document.removeEventListener('visibilitychange',vu);if(verrou)verrou.release().catch(()=>{});if(suivi)suivi.ferme();const v=$('#pan .vb video');if(v){v.removeAttribute('src');v.load();}if(url)URL.revokeObjectURL(url);
   ANAL=null;
+  if(fin&&fin.raison==='suivi'&&FORT()&&!J.stop&&vPar(id)&&pan&&pan.p==='ana'){localStorage.setItem('muscu-moyen',Date.now());return analyseVideo(id);} // on recommence avec le modèle moyen
   if(fin&&fin.raison==='reseau'){fin=null;toast('Il faut du réseau la première fois, pour charger le suivi du corps.');}
   // recalcul raté pour une raison technique : l'ancien résultat reste
   if(fin&&e.etat==='fini'&&['suivi','lecture','codec'].includes(fin.raison)){fin=null;toast('Recalcul impossible, l\'ancien résultat reste.');if(pan&&pan.t==='video'&&pan.id===id)pan={t:'video',p:'res',id,back:pan.back};}
@@ -1055,8 +1100,10 @@ function vidFerme(){vidLec();CP=null;vidK='';if(ANAL)ANAL.stop=true;}
 function vidRetour(){if(pan.p==='ana'&&ANAL){confirmBox('Arrêter l\'analyse ? La vidéo reste dans la liste.','Arrêter').then(ok=>{if(ok&&ANAL)ANAL.stop=true;});return true;}return false;}
 // Passage utile : la coupe de Lucas, sinon la série trouvée avec 1,5 s de marge
 const gardeV=v=>!v?null:v.coupe?v.coupe:v.serie&&!v.manq&&!v.bord?[Math.max(0,v.serie[0]-1.5),v.serie[1]+1.5]:null;
-// Squelette dessiné sans tremblement. Pour l'œil seulement : la note lit les points d'origine.
-const doux=(s,i)=>{const p=corpsA(s,i),a=i>0&&s.t[i]-s.t[i-1]<120?corpsA(s,i-1):null,b=i+1<s.t.length&&s.t[i+1]-s.t[i]<120?corpsA(s,i+1):null;return p&&a&&b?p.map((q,k)=>[q[0]*.5+(a[k][0]+b[k][0])*.25,q[1]*.5+(a[k][1]+b[k][1])*.25,q[2]]):p;};
+// Squelette montré à la lecture : lissé, et de profil seulement le côté que la caméra voit (l'autre est caché, le suivi le devine)
+function montre(s,v){const C=s.t.map((_,i)=>corpsA(s,i)),O=LISSE(s.t,C);if(v.vue!=='profil')return O;
+  O.forEach((p,i)=>{if(p)for(let k=11;k<33;k++){if((k%2?0:1)!==(s.cote||0)){p[k][2]=0;continue;}let z=p[k][2];for(let j=i-5;j<=i+5;j++)if(C[j]&&Math.abs(s.t[j]-s.t[i])<=400)z=Math.max(z,C[j][k][2]);if(p[k][2]>=.1)p[k][2]=z;}});return O;} // la confiance clignote : un trait ne clignote pas avec elle
+
 // Lecture : copie du téléphone, sinon lien temporaire Dropbox. Squelette calé sur l'heure de chaque image.
 async function lecteur(id){const L=LEC={fin:false},v=vPar(id),b=$('#pan .vb'),el=L.v=b.querySelector('video'),cv=b.querySelector('canvas'),msg=b.querySelector('p');
   const f=await IDB.get('files',id).catch(()=>null);let s=await IDB.get('poses',id).catch(()=>null);if(L.fin)return;
@@ -1070,9 +1117,9 @@ async function lecteur(id){const L=LEC={fin:false},v=vPar(id),b=$('#pan .vb'),el
   el.onloadeddata=()=>{msg.textContent='';if(el.videoWidth)taille(el.videoWidth,el.videoHeight);const B=gardeV(vPar(id));if(B&&B[0]>.3&&B[0]<el.duration-1)el.currentTime=B[0];if(!CP)el.play().catch(()=>{});};el.onerror=()=>{if(el.getAttribute('src')&&!L.fin)msg.textContent='Vidéo illisible sur ce téléphone';};
   const bar=$('#pan .lec input'),h=$('#pan .lec span'),bp=b.querySelector('.tap'),etat=()=>b.classList.toggle('pause',el.paused);el.onplay=el.onpause=etat;etat();let av=0;
   el.ontimeupdate=()=>{const t=el.currentTime,B=gardeV(vPar(id));if(B&&!el.paused&&av<B[1]&&t>=B[1]&&t-av<.8)el.currentTime=B[0];av=t;if(el.duration&&document.activeElement!==bar||el.paused===false)bar.value=t/el.duration*1000||0;h.textContent=mnS(t)+(el.duration<1e6?' / '+mnS(el.duration):'');};
-  if(!s)return;cv.width=s.w;cv.height=s.h;const g=cv.getContext('2d'),T=s.t,R=regleDe(D.exercises[v.exo]),mal=v.rouge&&R?{seg:v.rouge.seg,R,cote:s.cote}:null;
+  if(!s)return;cv.width=s.w;cv.height=s.h;const g=cv.getContext('2d'),T=s.t,R=regleDe(D.exercises[v.exo]),mal=v.rouge&&R?{seg:v.rouge.seg,R,cote:s.cote}:null,M=montre(s,v);
   const trace=t=>{const ms=t*1000;let a=0,z=T.length-1;while(a<z){const m=(a+z+1)>>1;if(T[m]<=ms+1)a=m;else z=m-1;}
-    const A=doux(s,a),B=doux(s,a+1),u=B?Math.max(0,Math.min(1,(ms-T[a])/(T[a+1]-T[a]))):0;g.clearRect(0,0,s.w,s.h);squelette(g,A&&B&&T[a+1]-T[a]<200?A.map((q,k)=>[q[0]+(B[k][0]-q[0])*u,q[1]+(B[k][1]-q[1])*u,Math.min(q[2],B[k][2])]):A,s.w,s.h,mal);};
+    const A=M[a],B=M[a+1],u=B?Math.max(0,Math.min(1,(ms-T[a])/(T[a+1]-T[a]))):0;g.clearRect(0,0,s.w,s.h);squelette(g,A&&B&&T[a+1]-T[a]<200?A.map((q,k)=>[q[0]+(B[k][0]-q[0])*u,q[1]+(B[k][1]-q[1])*u,Math.min(q[2],B[k][2])]):A,s.w,s.h,mal);};
   if(el.requestVideoFrameCallback){const q=(_,m)=>{if(L.fin)return;trace(m.mediaTime);el.requestVideoFrameCallback(q);};el.requestVideoFrameCallback(q);}
   else{const q=()=>{if(L.fin)return;trace(el.currentTime);requestAnimationFrame(q);};q();}
 }
