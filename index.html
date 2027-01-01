@@ -81,6 +81,7 @@ main{padding:0 16px}
 .val b{font-size:30px;color:#000;line-height:1}
 .ec{margin-left:2px;align-self:center;font-size:15px;font-weight:700;border-radius:8px;padding:2px 8px;background:var(--fond);color:var(--gris)}
 .ec.plus{background:#000;color:#fff}
+.film{display:flex;align-items:center;gap:6px;border:2px solid #000;border-radius:14px;padding:3px 3px 3px 12px;margin:0 0 6px}.film p{flex:1;margin:0;font-size:14px;line-height:17px;font-weight:600}.film button{min-height:44px;border:0;border-radius:11px;padding:0 14px;background:#000;color:#fff;font:700 15px inherit;font-family:inherit}.film .non{background:none;color:#555;min-width:40px;padding:0;font-size:22px}.csl{margin:14px 0 0;font-size:17px}
 .suite{display:flex;align-items:center;gap:7px;margin-top:10px;color:var(--gris);font-size:16px}
 .suite b{color:#000}
 .suite svg{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
@@ -635,6 +636,14 @@ const ANA=(()=>{
       const reste=C.filter(r=>Math.hypot(cx[r.h]-mx,cy[r.h]-my)<tors*.5);return reste.length?reste:C;});
     if(!L.length)return defaut()||refus('zero');
     if(dep!=null)return refus('bouge',T0+dep*PAS,{cote:c});
+    // Bords de la série, vus sur ses vraies vidéos du 01/01/2027 (tirage, frontale)
+    if(L.length>3){const D=r=>r.h-r.a,mm=med(L.slice(1).map(r=>r.m));
+      // poignée déjà à moitié tirée en s'installant : pas une rep
+      if(R.mesure&&L[0].m<mm*.5)L.shift();
+      // penché pour attraper ou reposer la poignée : le buste est loin de sa place pendant la série
+      if(R.mesure){const bu=r=>{const t=T0+r.h*PAS,z=F.filter(f=>f.p&&Math.abs(f.t-t)<.2&&pt(f,'hanche')[2]>=.5&&pt(f,'epaule')[2]>=.5&&!hors(pt(f,'hanche'))).map(f=>dir(pt(f,'epaule'),pt(f,'hanche')));return z.length>2?med(z):null;},B=new Map(L.map(r=>[r,bu(r)])),mb=med([...B.values()].filter(x=>x!=null)),loin=r=>B.get(r)!=null&&Math.abs(ecartA(B.get(r),mb))>30;for(let i=Math.max(2,L.length-3);i<L.length;i++)if(loin(L[i])){L.length=i;break;}for(let i=1;i>=0;i--)if(loin(L[i])){L.splice(0,i+1);break;}}
+      // bras resté en bas longtemps avant la 1re rep : elle commence quand le bras part
+      const r=L[0],o=L.slice(1);if(R.mesure&&D(r)>med(o.map(D))*2.5){const bas=med(o.map(z=>s[z.a]))+r.amp*.08;let i=r.h;while(i>r.a&&s[i]>bas)i--;r.a=i;r.m=s[r.h]-s[i];r.amp=Math.max(r.m,r.d);}}
     let X=phases(s,v,N,A,L);
     // mise en place prise pour une rep : le corps glisse dans l'image pendant la première (ou la dernière), pas pendant les autres
     {const gl=q=>{let i=q.i0;while(i<q.i1&&s[i]-s[q.i0]<(s[q.i1]-s[q.i0])*.3)i++;const a=cx.slice(i,(q.e1??q.i1)+1),b=cy.slice(i,(q.e1??q.i1)+1);return Math.hypot(Math.max(...a)-Math.min(...a),Math.max(...b)-Math.min(...b))/tors;};
@@ -996,7 +1005,7 @@ async function analyseVideo(id){
 }
 // Vidéo déjà sur Dropbox et recalculée : son nouveau squelette remplace l'ancien
 async function squelRefait(id){const v=vPar(id);if(v&&v.path){await IDB.put('envoi',{id:'s'+id,squel:id,at:Date.now()}).catch(()=>{});pousse();}}
-const resume=r=>({ver:2,point:r.point||null,manq:r.manq||0,tmanq:r.tmanq??null,bord:!!r.bord,serie:r.ok&&r.debut!=null&&r.fin!=null?[r.debut,r.fin]:null,face:r.face||null,pasvu:r.pasvu||null,etat:'fini',note:r.note??null,raison:r.raison||null,t:r.t??null,n:r.n??null,demis:r.demis||0,rouge:r.rouge||null,fiab:r.fiab||null,reps:r.reps||null,amp:r.amp??null});
+const resume=r=>({ver:2,mot:2,point:r.point||null,manq:r.manq||0,tmanq:r.tmanq??null,bord:!!r.bord,serie:r.ok&&r.debut!=null&&r.fin!=null?[r.debut,r.fin]:null,face:r.face||null,pasvu:r.pasvu||null,etat:'fini',note:r.note??null,raison:r.raison||null,t:r.t??null,n:r.n??null,demis:r.demis||0,rouge:r.rouge||null,fiab:r.fiab||null,reps:r.reps||null,amp:r.amp??null});
 // Points compacts : entiers, 16 par pixel
 function emballe(F,w,h){const P=new Int16Array(F.length*99);F.forEach((f,i)=>{for(let k=0;k<33;k++){const q=f.p&&f.p[k],o=i*99+k*3;P[o]=q?Math.max(-32000,Math.min(32000,Math.round(q[0]*16))):0;P[o+1]=q?Math.max(-32000,Math.min(32000,Math.round(q[1]*16))):0;P[o+2]=q?Math.round(q[2]*1000):-1;}});return{w,h,t:F.map(f=>Math.round(f.t*1000)),lum:F.map(f=>Math.round(f.lum??128)),P};}
 // Garde les points entre a et z, en secondes, et remet les heures à zéro
@@ -1132,8 +1141,8 @@ function pRes(id){const v=vPar(id);if(!v)return ptete('Vidéo')+'<main><p class=
   else{const m=medi(v.reps.map(q=>q[0])),d=medi(v.reps.map(q=>q[1]).filter(q=>q!=null)),mots=R&&R.mots||(R&&R.angle[1]==='coude'&&R.sens>0?['Descente','Remontée']:['Montée','Descente']),sans=v.raison==='reps',f=v.face; // triceps : l'effort va vers le bas
     const pr=v.rouge?`<b>${esc(v.rouge.t)}</b><span>${esc(v.rouge.d)}</span>`:`<span>${sans?'Rien à corriger de ce que l\'app mesure.':f?'Rien à corriger de ce qui se voit de face.':'Rien à corriger sur cette série.'}</span>`;
     h+=f||sans?`<div class="not"><div class="pr"><div class="fia">${sans?'Pas de note sur cet exo':'De face : pas de note'}</div>${pr}</div></div>`:`<div class="not">${anneau(v.note)}<div class="pr">${v.fiab==='moyenne'?`<div class="fia">Fiabilité moyenne${v.pasvu?' : '+esc(v.pasvu.toLowerCase())+' pas vu':''}</div>`:''}${pr}</div></div>`;
-    h+=`<div class="mes"><span><b>${v.n}</b>rep${v.n>1?'s':''}${f&&f.mode==='alterne'?' par bras':''}${v.demis?' + '+v.demis+' demi':''}</span><span><b>${f&&!sans?'≈ ':''}${fmt(m)} s</b>${mots[0].toLowerCase()}</span><span><b>${d==null?'–':(f&&!sans?'≈ ':'')+fmt(d)+' s'}</b>${mots[1].toLowerCase()}</span>${f?`<span><b>${f.sym==null?'–':f.sym+' %'}</b>écart gauche droite</span>`:`<span><b>${R&&R.mesure?Math.round(v.amp/(R.mesure==='allonge'?1.8:R.mesure==='avance'?1.2:.9))+' %':v.amp+'°'}</b>${R&&R.mesure?(R.mesure==='hauteur'?'de la hauteur d\'épaule':'du bras en amplitude'):'amplitude'}</span>`}</div>${barres(v,R,mots)}${sans?'<p class="muted" style="margin:12px 0 0">Chaque rep est comparée à ta meilleure de la série.</p>':f?'<p class="muted" style="margin:12px 0 0">La flexion ne se voit pas de face. Filme de profil pour la note.</p>':blocPoids(v)+blocMontee(v,R)}`;
-    if(v.manq)h+=`<p class="muted" style="margin:12px 0 0"><b>Vu en partie :</b> ${v.manq} rep${v.manq>1?'s':''} pas vue${v.manq>1?'s':''}${v.tmanq!=null?', à '+mnS(v.tmanq):''}. La note porte sur les autres.</p>`;
+    h+=`<div class="mes"><span><b>${vueN(v)}</b>rep${vueN(v)>1?'s':''}${f&&f.mode==='alterne'?' par bras':''}${v.demis?' + '+v.demis+' demi':''}</span><span><b>${f&&!sans?'≈ ':''}${fmt(m)} s</b>${mots[0].toLowerCase()}</span><span><b>${d==null?'–':(f&&!sans?'≈ ':'')+fmt(d)+' s'}</b>${mots[1].toLowerCase()}</span>${f?`<span><b>${f.sym==null?'–':f.sym+' %'}</b>écart gauche droite</span>`:`<span><b>${R&&R.mesure?Math.round(v.amp/(R.mesure==='allonge'?1.8:R.mesure==='avance'?1.2:.9))+' %':v.amp+'°'}</b>${R&&R.mesure?(R.mesure==='hauteur'?'de la hauteur d\'épaule':'du bras en amplitude'):'amplitude'}</span>`}</div>${barres(v,R,mots)}${sans?'<p class="muted" style="margin:12px 0 0">Chaque rep est comparée à ta meilleure de la série.</p>':f?'<p class="muted" style="margin:12px 0 0">La flexion ne se voit pas de face. Filme de profil pour la note.</p>':conseilV(v,R)+blocPoids(v)+blocMontee(v,R)}`;
+    if(v.manq)h+=`<p class="muted" style="margin:12px 0 0"><b>${v.manq} rep${v.manq>1?'s':''} sur ${vueN(v)} mal vue${v.manq>1?'s':''}</b>${v.tmanq!=null?', à '+mnS(v.tmanq):''} : comptée${v.manq>1?'s':''}, pas notée${v.manq>1?'s':''}. Recule le téléphone.</p>`;
     else if(v.bord)h+='<p class="muted" style="margin:12px 0 0">Début ou fin de série pas bien vu : vérifie le nombre de reps.</p>';
     const j=v.manq?null:serieJ(v);if(j)h+=`<button class="btn vide" data-v="reps">Mettre ${v.n} rep${v.n>1?'s':''} dans ${v.type==='fixe'?'ma 1re série':'mon '+TYPES[v.type].toLowerCase()}</button>`;
     if(R&&(R.provisoire||Object.values(R.criteres).every(c=>c.source==='provisoire')))h+='<p class="muted" style="margin-top:8px">'+(R.essai?'Premières règles de cet exo, pas encore vérifiées sur tes vidéos. Regarde le défaut, pas la note.':'Règles de cet exo encore provisoires.')+'</p>';}
@@ -1151,7 +1160,7 @@ document.addEventListener('input',e=>{const l=LEC&&LEC.v,t=e.target;if(t.closest
 async function renote(id){const v=vPar(id),s=await IDB.get('poses',id).catch(()=>null),R=v&&regleDe(D.exercises[v.exo]);if(!s||!v)return false;if(!R)return true;
   const r=ANA.analyse(deballe(s),R,{cache:v.cache,vue:v.vue,w:s.w,h:s.h,coupe:v.coupe});if(r.cote!=null&&r.cote!==s.cote)await IDB.put('poses',{...s,cote:r.cote});vMaj(id,{...resume(r),ver:v.ver||null});squelRefait(id);return true;}
 // Vidéos analysées avant que leur exo ait des règles : reps et note calculées toutes seules depuis le squelette gardé, à l'ouverture
-async function rattrapeNotes(){let n=0;for(const v of vTous().filter(v=>v.etat==='fini'&&v.raison==='regle'&&regleDe(D.exercises[v.exo])))try{if(await IDB.get('poses',v.id)&&await renote(v.id))n++;}catch(e){}
+async function rattrapeNotes(){let n=0;for(const v of vTous().filter(v=>{const R=regleDe(D.exercises[v.exo]);return v.etat==='fini'&&R&&(v.raison==='regle'||R.mesure&&v.n>0&&!(v.mot>=2));}))try{if(await IDB.get('poses',v.id)&&await renote(v.id))n++;}catch(e){}
   if(n){if(pan&&pan.t==='video'&&pan.p==='res')vidRefais();else if(tab==='video'&&!pan)render();toast(n>1?n+' vidéos analysées.':'Vidéo analysée.');}return n;}
 setTimeout(()=>rattrapeNotes().catch(()=>{}),2500);
 // La page vidéo n'est redessinée que si elle change : le lecteur et l'analyse ne sont jamais coupés par une synchro
@@ -1162,7 +1171,8 @@ function vidLec(){const l=LEC;LEC=null;if(!l)return;l.fin=true;if(l.v){try{l.v.p
 function vidFerme(){vidLec();CP=null;vidK='';if(ANAL)ANAL.stop=true;}
 function vidRetour(){if(pan.p==='ana'&&ANAL){confirmBox('Arrêter l\'analyse ? La vidéo reste dans la liste.','Arrêter').then(ok=>{if(ok&&ANAL)ANAL.stop=true;});return true;}return false;}
 // Passage utile : la coupe de Lucas, sinon la série trouvée avec 1,5 s de marge
-const gardeV=v=>!v?null:v.coupe?v.coupe:v.serie&&!v.manq&&!v.bord?[Math.max(0,v.serie[0]-1.5),v.serie[1]+1.5]:null;
+// Coupe automatique seulement si le compte colle aux reps notées : sinon une rep oubliée serait perdue
+const gardeV=v=>!v?null:v.coupe?v.coupe:v.serie&&!v.manq&&!v.bord&&[null,vueN(v)].includes(repsNotees(v))?[Math.max(0,v.serie[0]-1.5),v.serie[1]+1.5]:null;
 // Squelette montré à la lecture : lissé, et de profil seulement le côté que la caméra voit (l'autre est caché, le suivi le devine)
 function montre(s,v){const C=s.t.map((_,i)=>corpsA(s,i)),O=LISSE(s.t,C);if(v.vue!=='profil')return O;
   O.forEach((p,i)=>{if(p)for(let k=11;k<33;k++){if((k%2?0:1)!==(s.cote||0)){p[k][2]=0;continue;}let z=p[k][2];for(let j=i-5;j<=i+5;j++)if(C[j]&&Math.abs(s.t[j]-s.t[i])<=400)z=Math.max(z,C[j][k][2]);if(p[k][2]>=.1)p[k][2]=z;}});return O;} // la confiance clignote : un trait ne clignote pas avec elle
@@ -1254,7 +1264,7 @@ async function allege(blob,av,id,cp){
     const cible=new M.BufferTarget(),sortie=new M.Output({format:new M.Mp4OutputFormat({fastStart:'in-memory'}),target:cible});
     conv=await M.Conversion.init({input:A,output:sortie,...(cp?{trim:{start:a,end:z}}:{}),showWarnings:false,video:{width:W,height:H,fit:'fill',codec:'avc',bitrate:vise,forceTranscode:true,allowRotationMetadata:false}});
     if(!conv.isValid||conv.discardedTracks.length)return null; // son ou image perdus : non
-    let der=Date.now(),coince=null;conv.onProgress=p=>{der=Date.now();av(p);};const garde=new Promise((_,ko)=>{coince=setInterval(()=>{if(id&&!vEnv(id)||Date.now()-der>60000&&!document.hidden)ko('coince');},1000);});
+    let der=Date.now(),coince=null;conv.onProgress=p=>{der=Date.now();av(p);};const garde=new Promise((_,ko)=>{coince=setInterval(()=>{if(id&&(PREP&&PREP.id===id?PREP.stop||ANAL||document.hidden:!vEnv(id))||Date.now()-der>60000&&!document.hidden)ko('coince');},1000);});
     try{await Promise.race([conv.execute(),garde]);}finally{clearInterval(coince);}
     const B=new Blob([cible.buffer],{type:'video/mp4'});if(!(B.size>1000)||B.size>blob.size*(cp?1:.8))return null;
     return await pareille(M,ouvre,A,ta,B,W,H,z-a,a,dur)?{B,a:cp?a:0,z:cp?z:null}:null;
@@ -1278,20 +1288,20 @@ const STOP=new Set(),vEnv=id=>!!vPar(id)&&!STOP.has(id);
 const finieLe=date=>D.sessions.some(s=>s.date===date)&&!(D.draft&&D.draft.date===date&&lancee(D.draft));
 // « Terminer la séance » : toutes les vidéos du jour pas encore parties, refusées comprises, sauf celles que Lucas a annulées
 function envoieSeance(date){const L=vTous().filter(v=>v.date===date&&!v.path&&!v.stop).map(v=>v.id);return{n:L.length,ids:L,va:async()=>{for(const id of L)await enfile(id);}};}
-// « Envoyer les dernières vidéos » : tout ce qui est encore seulement sur ce téléphone. Jamais une vidéo déjà sur Dropbox, déjà en route, ou annulée par Lucas
+// « Envoyer les vidéos » : tout ce qui est encore seulement sur ce téléphone. Jamais une vidéo déjà sur Dropbox, déjà en route, ou annulée par Lucas
 async function restantes(){const ici=new Set(await IDB.cles('files')),va=new Set((await IDB.tous('envoi')).filter(j=>!j.suppr&&!j.squel).map(j=>j.id));return vTous().filter(v=>!v.path&&!v.stop&&ici.has(v.id)&&!va.has(v.id)).map(v=>v.id).sort();}
 let TOUT=false;async function envoieTout(){if(TOUT)return;TOUT=true;try{const L=await restantes();for(const id of L)await enfile(id);if(L.length)toast(L.length>1?L.length+' vidéos partent vers Dropbox.':'La vidéo part vers Dropbox.');}finally{TOUT=false;etatEnvoi();}}
 // Annule un envoi : la vidéo, son squelette et sa note restent dans l'app, rien ne reste sur Dropbox
 async function stoppe(id){STOP.add(id);const j=await IDB.get('envoi',id).catch(()=>null);if(!j)return;await IDB.del('envoi',id).catch(()=>{});if(j.bg)await fondStop(j);const v=vPar(id);if(v&&!v.path)await IDB.put('envoi',{id:'x'+id,suppr:j.path}).catch(()=>{});tard(500);etatEnvoi();}
-async function enfile(id){const v=vPar(id);if(!v||v.path)return;STOP.delete(id);try{await IDB.del('envoi','x'+id);if(!await IDB.get('envoi',id))await IDB.put('envoi',{id,path:cheminDe(v),off:0,sid:null,at:Date.now()});}catch(e){}pousse();}
+async function enfile(id){if(PREP){PREP.stop=true;if(PREP.ecrit)await PREP.ecrit;}const v=vPar(id);if(!v||v.path)return;STOP.delete(id);try{await IDB.del('envoi','x'+id);if(!await IDB.get('envoi',id))await IDB.put('envoi',{id,path:cheminDe(v),off:0,sid:null,at:Date.now()});}catch(e){}pousse();}
 let POUS=false,ENCORE=false,PROG=null,HP=0,attend=0,HF=0;
 async function etatEnvoi(){const el=$('#pan #venv')||$('#venv');if(!el)return;let L=[];try{L=(await IDB.tous('envoi')).filter(j=>!j.suppr&&!j.photo&&!j.squel);}catch(e){}const id=pan&&pan.t==='video'?pan.id:null;if(!el.isConnected)return;
   if(id){const v=vPar(id),j=L.find(q=>q.id===id);if(!j){const f=v&&!v.path&&await IDB.get('files',id).catch(()=>null);if(!el.isConnected)return;el.innerHTML=f?'<button class="btn vide" data-v="garde">Envoyer la vidéo</button>':v&&v.path?`<p class="muted">Dans ton Dropbox : ${esc(reel(v.path).split('/').slice(1,-1).join(' / '))}</p>`:'';return;}L=[j];}
-  let R=[];if(!id)try{R=await restantes();}catch(e){}if(!el.isConnected)return;const tous=R.length?`<button class="btn vide" style="margin:0 0 14px" data-v="touten">${R.length>1?'Envoyer les '+R.length+' dernières vidéos':'Envoyer la dernière vidéo'}</button>`:'';
+  let R=[];if(!id)try{R=await restantes();}catch(e){}if(!el.isConnected)return;const tous=R.length?`<button class="btn vide" style="margin:0 0 14px" data-v="touten">Envoyer les vidéos</button>`:'';
   if(!L.length){el.innerHTML=tous;return;}let p=PROG&&(!id||PROG.id===id)?PROG.p:L[0].size?L[0].off/L[0].size:0,fond=false;
   if(!(PROG&&(!id||PROG.id===id))){const B=L.filter(j=>j.bg);if(B.length){let k=0,n=0;for(const j of B){const q=await fondVu(j);n+=j.size||0;k+=q&&!q.result?q.uploaded||0:j.size||0;}p=n?Math.min(1,k/n):0;fond=B.length===L.length;clearTimeout(HF);HF=setTimeout(etatEnvoi,2000);if(!el.isConnected)return;}}
   const etat=!DBX.tok()?'Dropbox pas connecté':L.some(j=>j.err==='plein')?'Dropbox plein':!navigator.onLine?'Attend le réseau':!PROG&&L.some(j=>j.err==='wifi')?'Attend le Wi-Fi':fond?Math.round(p*100)+' %':PROG&&PROG.prep&&(!id||PROG.id===id)?'Allègement':PROG&&(!id||PROG.id===id)?Math.round(p*100)+' %':'En attente';
-  el.innerHTML=`<div class="env"><span>Envoi${L.length>1?' ('+L.length+')':''}</span><i style="--p:${Math.round(p*100)}%"></i><span>${etat}</span></div>${fond?'<p class="muted">Tu peux fermer l\'app, l\'envoi continue.</p>':etat==='Allègement'?'<p class="muted">Garde l\'app ouverte pendant l\'allègement.</p>':''}${etat==='Attend le Wi-Fi'?'<p class="muted">Rouvre l\'app en Wi-Fi : ça partira tout seul.</p><button class="btn2" data-v="force" style="margin-bottom:12px">Envoyer quand même</button>':''}${id?'<button class="btn vide" data-v="stopenv">Annuler l\'envoi</button>':''}`+tous;}
+  el.innerHTML=`<div class="env"><span>Envoi${L.length>1?' ('+L.length+')':''}</span><i style="--p:${Math.round(p*100)}%"></i><span>${etat}</span></div>${fond?'<p class="muted">Tu peux fermer l\'app, l\'envoi continue.</p>':etat==='Allègement'?'<p class="muted">Grosse vidéo : garde l\'app ouverte pendant l\'allègement.</p>':''}${etat==='Attend le Wi-Fi'?'<p class="muted">Rouvre l\'app en Wi-Fi : ça partira tout seul.</p><button class="btn2" data-v="force" style="margin-bottom:12px">Envoyer quand même</button>':''}${id?'<button class="btn vide" data-v="stopenv">Annuler l\'envoi</button>':''}`+tous;}
 const tard=ms=>{clearTimeout(HP);HP=setTimeout(pousse,ms);};
 async function pousse(){
   if(POUS){ENCORE=true;return;}if(ANAL)return;if(!DBX.tok()||!navigator.onLine||Date.now()<attend){if(Date.now()<attend)tard(attend-Date.now()+100);etatEnvoi();return;}ENCORE=false;POUS=true;
@@ -1337,17 +1347,30 @@ async function fondEtat(j){
   if(q&&q.result&&!j.bgr&&Date.now()-j.bg.at<6e5)return'attend';
   if(j.bg.fin&&(j.bgr==='recu'||j.bgr==='ok')){const r=await appel('upload_session/finish',j.bg.fin,new Blob([]));if(r&&r.ok)return'fini';if(!r||r.status===429||r.status>=500)throw{dans:20000};if(await dejaLa(j.path,j.size))return'fini';}
   return'rate';}
-const GROS4G=30e6,en4G=()=>!!(navigator.connection&&navigator.connection.type==='cellular');
+// Envoi direct : jusqu'à cette taille, l'original part tout de suite et le navigateur finit seul, app fermée ou non (demandé par Lucas le 01/01/2027)
+const DIRECT=150e6,GROS4G=DIRECT,en4G=()=>!!(navigator.connection&&navigator.connection.type==='cellular');
+// Range la version allégée à la place de l'original. Vidéo coupée : squelette et heures suivent, tout repart de zéro au même endroit
+async function rangeLeger(id,f,B){const v=vPar(id),d=B.a,z=B.z,b=x=>x==null?x:Math.max(0,Math.round((x-d)*10)/10);let s=null;f={...f,blob:B.B,leger:1};
+  if(z!=null){s=await IDB.get('poses',id);s=s&&coupePoses(s,d,z);}
+  await IDB.deux(f,s);vMaj(id,{ext:'mp4',size:B.B.size,...(z!=null?{t:b(v.t),tmanq:b(v.tmanq),serie:v.serie?v.serie.map(b):null,coupe:null}:{})});if(pan&&pan.t==='video'&&pan.id===id&&pan.p==='res'){CP=null;vidRefais();}return f;}
+// Allègement d'avance, app ouverte et tranquille : l'envoi coûtera moins de données. Un envoi demandé l'arrête aussitôt, l'original part.
+// Une seule tentative par vidéo : si le téléphone ferme l'app en route, on n'insiste pas.
+let PREP=null;async function prepare(){
+  if(PREP||ANAL||POUS||DL||document.hidden||!window.VideoEncoder||pan&&pan.t==='video')return;
+  let L=[];try{L=await restantes();}catch(e){return;}const vus=(()=>{try{return JSON.parse(localStorage.getItem('muscu-prep'))||[];}catch(e){return[];}})();
+  for(const id of L){const v=vPar(id);if(vus.includes(id)||!v||v.etat!=='fini')continue;const f=await IDB.get('files',id).catch(()=>null);if(!f||f.leger||f.blob.size<LOURD)continue;if(PREP||ANAL||POUS)return;
+    const J=PREP={id,stop:false,ecrit:null};try{localStorage.setItem('muscu-prep',JSON.stringify([...vus,id].slice(-30)));}catch(e){}
+    try{await chargeMB();const B=J.stop?null:await allege(f.blob,()=>{},id,gardeV(v));
+      if(B&&!J.stop&&vPar(id)&&!vPar(id).path&&!ANAL){J.ecrit=(async()=>{if(!await IDB.get('envoi',id))await rangeLeger(id,f,B);})().catch(()=>{});await J.ecrit;}}catch(e){}
+    PREP=null;return;}}
+setInterval(prepare,20000);
 async function envoie(j){
   const id=j.id;let f=await IDB.get('files',id);if(!f){await IDB.del('envoi',id);return;}
   // un seul essai d'allègement, noté avant de commencer : si le téléphone ferme l'app en route, l'original part la fois d'après
-  const cp=j.sid||j.bg||j.leger?null:gardeV(vPar(id));
-  if(!j.sid&&!j.bg&&!j.leger&&(f.blob.size>=LOURD||cp&&f.blob.size>2e6)){j.leger=1;await IDB.put('envoi',j);let B=null;PROG={id,p:0,prep:1};etatEnvoi();
+  const direct=!j.nobg&&!vPar(id).coupe&&f.blob.size<=DIRECT&&!!await fondReg(),cp=j.sid||j.bg||j.leger||f.leger?null:gardeV(vPar(id));
+  if(!direct&&!f.leger&&!j.sid&&!j.bg&&!j.leger&&(f.blob.size>=LOURD||cp&&f.blob.size>2e6)){j.leger=1;await IDB.put('envoi',j);let B=null;PROG={id,p:0,prep:1};etatEnvoi();
     try{await chargeMB();B=await allege(f.blob,p=>{PROG={id,p,prep:1};etatEnvoi();},id,cp);}catch(e){}
-    if(B&&vEnv(id)){const v=vPar(id),d=B.a,z=B.z,b=x=>x==null?x:Math.max(0,Math.round((x-d)*10)/10);let s=null;f={...f,blob:B.B};
-      // vidéo coupée : squelette et heures suivent, tout repart de zéro au même endroit
-      if(z!=null){s=await IDB.get('poses',id);s=s&&coupePoses(s,d,z);}
-      await IDB.deux(f,s);vMaj(id,{ext:'mp4',size:B.B.size,...(z!=null?{t:b(v.t),tmanq:b(v.tmanq),serie:v.serie?v.serie.map(b):null,coupe:null}:{})});if(pan&&pan.t==='video'&&pan.id===id&&pan.p==='res'){CP=null;vidRefais();}j.path=cheminDe(vPar(id));await IDB.put('envoi',j);}}
+    if(B&&vEnv(id)){f=await rangeLeger(id,f,B);j.path=cheminDe(vPar(id));await IDB.put('envoi',j);}}
   if(!vEnv(id))return;
   if(!j.bg&&en4G()&&f.blob.size>GROS4G&&!j.force){j.err='wifi';await IDB.put('envoi',j);return;}
   if(j.err==='wifi')j.err='';
@@ -1383,6 +1406,50 @@ function lisSquelette(j){try{const b=atob(j.P),u=new Uint8Array(b.length);for(le
 if(navigator.serviceWorker)navigator.serviceWorker.addEventListener('message',e=>{if(e.data==='prise')suitFond();if(e.data==='prise-annule'){const P=PREND.lit();if(P&&P.annule==null){PREND.met({...P,annule:1});suitFond();}}if(e.data==='envoi'){attend=0;pousse();}});
 addEventListener('online',()=>{attend=0;pousse();});addEventListener('offline',()=>etatEnvoi());if(navigator.connection&&navigator.connection.addEventListener)navigator.connection.addEventListener('change',()=>{attend=0;pousse();});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){pousse();suitFond();}});setInterval(pousse,60000);setTimeout(pousse,3000);setTimeout(suitFond,1500);
+</script>
+<script>
+// ================= Quand filmer : l'app choisit seule (demandé par Lucas le 01/01/2027) =================
+// Une vidéo répond à une question. Pas de question, pas de demande. Une par séance, trois par semaine au plus. Jamais bloquant.
+const PARSEM=3,ECARTV=6,PAUSEV=14; // vidéos par semaine ; jours entre deux vidéos du même exo ; jours de silence après deux demandes ignorées
+const serieCle=s=>s.type==='top'||s.type==='fixe'&&s.sid==='f1';
+const jEntre=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/864e5);
+const lundiDe=d=>{const n=new Date(d+'T12:00');n.setDate(n.getDate()-(n.getDay()+6)%7);return iso(n);};
+// Reps notées par Lucas pour la série filmée (null si introuvable)
+function repsNotees(v){const S=[...(D.draft?[D.draft]:[]),...[...D.sessions].reverse()].find(s=>s.date===v.date&&s.exos.some(e=>e.id===v.exo&&e.sets.some(z=>z.done&&z.type===v.type))),e=S&&S.exos.find(e=>e.id===v.exo);
+  const L=e?e.sets.filter(z=>z.done&&z.type===v.type&&z.reps>0):[];if(!L.length)return null;const p=L.filter(z=>v.w==null||z.weight===v.w),K=p.length?p:L;return K.reduce((a,z)=>Math.abs(z.reps-vueN(v))<Math.abs(a-vueN(v))?z.reps:a,K[0].reps);}
+// L'app a-t-elle bien vu la série ? Une rep d'écart au plus avec ce que Lucas a noté
+const vueN=v=>v.n+(v.manq||0); // toutes les reps faites, y compris celles où la main sort de l'image
+const bienVue=v=>{const r=repsNotees(v);return r==null||Math.abs(vueN(v)+(v.demis||0)-r)<=1||Math.abs(vueN(v)-r)<=1;};
+const lisible=v=>v.etat==='fini'&&v.n>0&&(v.note!=null||v.raison==='reps');
+const RAISONF=['defaut','chute','bloque','record','jamais']; // par priorité
+// Pourquoi filmer cet exo aujourd'hui ? null = aucune raison
+function pourquoi(e,date){const x=D.exercises[e.id],s=e.sets.find(serieCle);if(!x||x.deleted||!s)return null;
+  const V=vTous().filter(v=>v.exo===e.id).sort((a,b)=>a.date+(a.h||'')<b.date+(b.h||'')?1:-1);if(V[0]&&jEntre(V[0].date,date)<ECARTV)return null;
+  const dem=D.sessions.filter(z=>z.film&&z.film.id===e.id&&z.date<date).sort((a,b)=>a.date<b.date?1:-1).slice(0,2);
+  if(dem.length===2&&dem.every(z=>!V.some(v=>v.date===z.date))&&jEntre(dem[0].date,date)<PAUSEV)return null;
+  const h=hist(e.id,serieCle).filter(z=>z.date<date&&z.reps>0&&z.weight!=null),L=V.filter(lisible),v=L[0];if(!h.length)return null; // premier essai d'un exo : on apprend le geste d'abord
+  if(v&&v.rouge&&(v.note==null||v.note<85)&&bienVue(v))return{c:'defaut',t:`${v.rouge.t} la dernière fois. Corrigé ?`};
+  if(h[1]&&h[0].weight===h[1].weight&&h[0].reps<=h[1].reps-2)return{c:'chute',t:`${h[1].reps-h[0].reps} reps perdues à ${fmt(h[0].weight)} kg. On cherche pourquoi.`};
+  if(h[2]&&h[0].weight===h[1].weight&&h[1].weight===h[2].weight&&Math.max(h[0].reps,h[1].reps)<=h[2].reps)return{c:'bloque',t:`3 séances bloqué à ${fmt(h[0].weight)} kg. On cherche.`};
+  if(s.weight>Math.max(...h.map(z=>z.weight)))return{c:'record',t:`Record : ${fmt(s.weight)} kg. Prouve que c'est propre.`};
+  if(!L.length)return{c:'jamais',t:'Jamais filmé. Fais ta vidéo repère.'};
+  return null;}
+// Un seul exo par séance, choisi une fois puis gardé. Rien si le compte de la semaine est atteint ou si une vidéo est déjà faite aujourd'hui.
+function choisitFilm(d){if(d.film&&d.exos.some(e=>e.id===d.film.id))return d.film;
+  const V=vTous(),l=lundiDe(d.date);if(V.some(v=>v.date===d.date)||V.filter(v=>v.date>=l&&v.date<=d.date).length>=PARSEM)return null;
+  let m=null;d.exos.forEach(e=>{const s=e.sets.find(serieCle);if(!s||s.done)return;const q=pourquoi(e,d.date);if(q&&(!m||RAISONF.indexOf(q.c)<RAISONF.indexOf(m.c)))m={id:e.id,c:q.c};});
+  if(m)d.film=m;return m;}
+// Ligne affichée juste avant la série à filmer
+function ligneFilm(d,e,s){if(!serieCle(s)||s.done)return'';const f=choisitFilm(d);if(!f||f.id!==e.id||f.non||vTous().some(v=>v.date===d.date&&v.exo===e.id))return'';
+  const q=pourquoi(e,d.date);if(!q)return'';
+  return`<div class="film"><p>${esc(q.t)}</p><button data-act="filmeici" data-id="${e.id}" data-k="${s.type}">Filmer</button><button class="non" data-act="pasfilm" aria-label="Pas cette fois">×</button></div>`;}
+// Après l'analyse : un seul conseil
+function conseilV(v,R){if(!v.n||v.note==null&&v.raison!=='reps')return'';const p=t=>`<p class="csl">${t}</p>`,r=repsNotees(v);
+  if(r!=null&&!bienVue(v))return p(`J'ai vu ${vueN(v)} reps, tu en as noté ${r}. Je ne te conseille rien sur cette vidéo.`);
+  const av=vTous().filter(z=>z.exo===v.exo&&lisible(z)&&z.date<v.date).sort((a,b)=>a.date<b.date?1:-1)[0];
+  if(v.rouge){const m=av&&av.rouge&&av.rouge.c===v.rouge.c;return p(m?`<b>Même défaut que la dernière fois.</b> Ne monte pas tant qu'il est là. ${esc(v.rouge.d)}.`:`<b>Une seule chose à corriger :</b> ${esc(v.rouge.d.charAt(0).toLowerCase()+v.rouge.d.slice(1))}.`);}
+  if(av&&av.rouge)return p(`<b>Défaut corrigé</b> : ${esc(av.rouge.t.charAt(0).toLowerCase()+av.rouge.t.slice(1))}. Continue comme ça.`);
+  return p('<b>Forme propre.</b> Suis le poids proposé.');}
 </script>
 <script>
 'use strict';
@@ -1776,7 +1843,7 @@ function finish(quiet,force){
   const rest=d.exos.flatMap(e=>e.sets).filter(s=>!s.done),tap=rest.filter(s=>s.reps!=null).length;
   if(!quiet&&!force&&rest.length){dialog(`Il reste ${rest.length} série${rest.length>1?'s':''} non cochée${rest.length>1?'s':''}`+(tap?`, dont ${tap} où tu as tapé des reps`:'')+'. Elles ne seront pas enregistrées. Terminer quand même ?',undefined,null,['Continuer','Terminer']).then(ok=>{if(ok)finish(false,true);});return;}
   const s={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),date:d.date,day:d.day,name:D.plan[d.day].name||JOURS[d.day],
-    exos:d.exos.map(e=>({id:e.id,name:D.exercises[e.id].name,sets:e.sets.map(x=>({...x}))}))};noteBonus(s);
+    exos:d.exos.map(e=>({id:e.id,name:D.exercises[e.id].name,sets:e.sets.map(x=>({...x}))})),...(d.film?{film:d.film}:{})};noteBonus(s);
   D.sessions.push(s);trie();
   D.draft=null;openX=undefined;doneDay=d.day;D.pending=true;save();
   if(!quiet){let E={n:0,ids:[]};try{E=envoieSeance(d.date);}catch(e){}if(E.n){tab='video';setTimeout(()=>E.va().catch(()=>{}));}
@@ -1965,7 +2032,7 @@ function vExo(d){
    <div class="nav2"><span>Exo ${ei+1} sur ${n}</span><button class="ic" data-act="va" data-d="-1" aria-label="Exo précédent" ${ei?'':'disabled'}>${I.ret}</button><button class="ic" data-act="va" data-d="1" aria-label="Exo suivant" ${ei<n-1?'':'disabled'}>${I.av}</button></div>
    <main class="foc ${sens}"><div class="tex"><button class="tn" data-act="progres" data-id="${e.id}" aria-label="Progrès : ${nm}"><h2>${nm}</h2>${I.av}</button><button class="ic" data-act="plus" data-id="${e.id}" aria-label="Autres actions">${I.pts}</button></div>
    ${loadsSet(x)?'':`<button class="regl" data-act="fiche" data-id="${e.id}">${PIC.non}Choisir le matériel</button>`}
-   ${e.sets.map((s,i)=>i===si?setActif(e,ei,si,x):s.done?setFait(s,i,ei,x,i===dt,si<0):`<button class="ls" data-act="choix" data-e="${ei}" data-s="${i}"><span class="rond"></span><span class="nm">${setName(s,x)}</span><b>${objTxt(s)}</b></button>`).join('')}
+   ${e.sets.map((s,i)=>i===si?ligneFilm(d,e,s)+setActif(e,ei,si,x):s.done?setFait(s,i,ei,x,i===dt,si<0):`<button class="ls" data-act="choix" data-e="${ei}" data-s="${i}"><span class="rond"></span><span class="nm">${setName(s,x)}</span><b>${objTxt(s)}</b></button>`).join('')}
    ${si>=0?'':all?'<button class="btn" data-act="finish">Terminer la séance</button>':`<button class="btn" data-act="ouvre" data-id="${nx.id}">Suivant : ${esc(D.exercises[nx.id].name)}</button>`}
    <div class="bas2"><button class="btn2" data-act="inverse">${I.inv}Machine prise</button><button class="btn2" data-act="liste">${I.menu}Tous les exos</button></div>
    ${all&&si<0?'':'<button class="txt" data-act="finish">Terminer la séance</button>'}</main>`;
@@ -2311,6 +2378,8 @@ document.addEventListener('click',e=>{
   if(a==='det'){detX={id:T.exos[b.dataset.e].id,i:+b.dataset.s};render();return;}
   if(a==='choix'){openX=T.exos[b.dataset.e].id;setX={id:openX,i:+b.dataset.s};render();return;}
   if(a==='inverse'){inverse();return;}
+  if(a==='filmeici'){neufVideo({exo:b.dataset.id,type:b.dataset.k});return;}
+  if(a==='pasfilm'){if(D.draft&&D.draft.film){D.draft.film.non=1;save();render();}return;}
   const ouvre={liste:'liste',menu:'menu',graphs:'graphs',semaine:'semaine',poids:'poids',reglages:'regl'}[a];if(ouvre){openPan({t:ouvre,back:pan});return;}
   if(a==='progres'){if(D.exercises[b.dataset.id])openPan({t:'progres',id:b.dataset.id,back:pan});return;}
   if(a==='plus'){const id=b.dataset.id,e=D.draft.exos.find(z=>z.id===id),org=D.draft.rempl&&D.draft.rempl[id],sj=e.sets.some(z=>z.type==='jour'&&!z.done),ac=e.sets[setX&&setX.id===id?setX.i:e.sets.findIndex(z=>!z.done)]||e.sets[0];
