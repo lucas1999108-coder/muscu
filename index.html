@@ -293,6 +293,9 @@ input::placeholder{color:#8a8a8a}
 //   regulier  écart entre les reps (0.1 = 10 %)
 //   verrou    genoux tendus à fond ET arrêtés : angle et arrêt en secondes
 //   glisse    déplacement du bassin pendant une rep, en part de la longueur du buste
+// mesure    : au lieu de l'angle, la place de la main par rapport à l'épaule : 'allonge' (bras tendu = 180), 'avance' (main devant), 'hauteur' (bras à l'horizontale = 90)
+// large     : largeur d'épaules tolérée en « profil », en part du buste (0.5 par défaut ; plus = trois quarts accepté)
+// essai     : seuils jamais vus sur une vraie vidéo : la note s'affiche, mais l'app ne conseille pas de changer le poids
 // seule = une seule vue possible, sansNote = reps et secondes seulement, montee = note et reps voulues avant de monter le poids
 const REGLES={
   // ---- Curls (appels du 30/12/2026)
@@ -395,6 +398,57 @@ const REGLES={
       plie:{ok:10,nul:35,poids:35,t:'Tu pousses avec les genoux',d:'Garde-les fixes',seg:'segment',source:'provisoire'},
     }},
 };
+// ---- Haut du corps et dos (demandé par Lucas le 01/01/2027 : « des règles sur à peu près tous les exercices, même si on les change plus tard »)
+// Tous les seuils sont choisis par Claude, avant d'avoir vu une vraie vidéo de ces exos. Une famille = un jeu de critères ; chaque exo peut changer un seuil.
+{
+  const S=c=>{for(const k in c)c[k].source='provisoire';return c;};
+  const ret=(t,tL,min=2)=>({min,nulMin:.5,max:4,nulMax:8,poids:40,poidsLent:10,t,d:'Plus lent : '+min+' secondes au moins',tLent:tL,dLent:'Plus rapide',seg:'membre'});
+  const reg=()=>({ok:.08,nul:.5,poids:10,t:'Reps irrégulières',d:'Garde le même rythme',seg:'membre'});
+  const amp=(t,d)=>({ok:.82,nul:.45,poids:35,t,d,seg:'membre'});
+  const bras={vue:'profil',seule:true,provisoire:true,essai:true,large:.8,angle:['epaule','coude','poignet'],utiles:['epaule','coude','poignet'],autres:['hanche'],segment:['coude','poignet'],membre:'Bras caché',
+    camera:'Téléphone sur le côté, hauteur d\'épaule, immobile. Tout ton bras dans le cadre'};
+  const pousse=(noms,o={})=>({noms,...bras,mesure:'allonge',sens:1,ampMin:30,mots:['Poussée','Retour'],...o,criteres:S({
+    depart:{ok:90,nul:130,poids:40,t:'Retour trop court',d:'Descends plus bas',seg:'membre'},
+    contracte:{ok:145,nul:110,poids:25,t:'Poussée trop courte',d:'Pousse plus loin',seg:'membre'},
+    ampli:amp('Amplitude qui raccourcit','Garde la même du début à la fin'),
+    retour:ret('Retour trop rapide','Retour trop lent'),
+    buste:{ok:7,nul:22,poids:30,t:'Dos qui décolle',d:'Garde le dos collé',seg:'buste'},regulier:reg(),...o.criteres})});
+  const tire=(noms,o={})=>({noms,...bras,mesure:'allonge',sens:-1,ampMin:30,mots:['Tirage','Retour'],...o,criteres:S({
+    depart:{ok:145,nul:110,poids:40,t:'Retour trop court',d:'Tends plus les bras',seg:'membre'},
+    contracte:{ok:85,nul:130,poids:30,t:'Tirage trop court',d:'Tire les coudes plus loin',seg:'membre'},
+    ampli:amp('Amplitude qui raccourcit','Garde la même du début à la fin'),
+    retour:ret('Retour trop rapide','Retour trop lent'),
+    buste:{ok:9,nul:28,poids:40,t:'Élan du buste',d:'Garde le buste fixe',seg:'buste'},regulier:reg(),...o.criteres})});
+  const leve=(noms,o={})=>({noms,...bras,mesure:'hauteur',sens:1,ampMin:22,seuil:14,mots:['Montée','Descente'],...o,criteres:S({
+    contracte:{ok:75,nul:45,poids:30,t:'Montée trop courte',d:'Monte à hauteur d\'épaule',seg:'membre'},
+    ampli:amp('Montée qui raccourcit','Garde la même hauteur'),
+    retour:ret('Descente trop rapide','Descente trop lente'),
+    buste:{ok:6,nul:20,poids:40,t:'Élan du buste',d:'Ne te balance pas',seg:'buste'},regulier:reg(),...o.criteres})});
+  const charniere=(noms,o={})=>({noms,vue:'profil',seule:true,provisoire:true,essai:true,large:.7,angle:['epaule','hanche','genou'],utiles:['epaule','hanche','genou'],autres:['cheville'],segment:['hanche','genou'],membre:'Corps caché',sens:1,ampMin:30,...o,criteres:S({
+    ampli:amp('Amplitude qui raccourcit','Garde la même du début à la fin'),retour:ret('Descente trop rapide','Descente trop lente'),regulier:reg(),...o.criteres})});
+  Object.assign(REGLES,{
+    chestpress:pousse(['chest press']),
+    inclinesmith:pousse(['dev incline smith','developpe incline smith'],{criteres:{depart:{ok:90,nul:130,poids:40,t:'Descente trop courte',d:'Descends plus bas',seg:'membre'},retour:ret('Descente trop rapide','Descente trop lente')},mots:['Poussée','Descente']}),
+    militaire:pousse(['dev militaire','machine dev militaire','developpe militaire'],{criteres:{depart:{ok:90,nul:130,poids:40,t:'Descente trop courte',d:'Descends plus bas',seg:'membre'},retour:ret('Descente trop rapide','Descente trop lente')},mots:['Poussée','Descente']}),
+    tiragevertical:tire(['tirage vertical','tirage vertical prise serree'],{camera:'Téléphone sur le côté, hauteur d\'épaule, immobile. Tes mains en haut doivent rester dans le cadre'}),
+    tiragehorizontal:tire(['tirage horizontal prise serree','tirage horizontal coude ouvert','tirage horizontal'],{mesure:'avance',criteres:{ // mains au ventre : loin de l'épaule mais plus devant, donc c'est l'avancée de la main qui compte
+      depart:{ok:95,nul:65,poids:40,t:'Retour trop court',d:'Tends plus les bras',seg:'membre'},contracte:{ok:45,nul:80,poids:30,t:'Tirage trop court',d:'Tire les coudes plus loin',seg:'membre'}}}),
+    // Lucas ne peut pas filmer de face : de côté, c'est la main qui passe de « vers le téléphone » à « devant toi » qui est suivie
+    pecfly:{noms:['pec fly'],...bras,large:1.1,mesure:'avance',sens:1,ampMin:28,mots:['Fermeture','Ouverture'],camera:'Téléphone pile sur le côté, hauteur d\'épaule, immobile. Tes deux mains dans le cadre',criteres:S({
+      ampli:amp('Amplitude qui raccourcit','Ouvre et ferme pareil à chaque rep'),
+      retour:ret('Ouverture trop rapide','Ouverture trop lente'),
+      arret:{ok:.2,nul:.05,poids:5,t:'Pas d\'arrêt fermé',d:'Serre un petit instant',seg:'membre'},
+      buste:{ok:7,nul:22,poids:35,t:'Dos qui décolle',d:'Garde le dos collé',seg:'buste'},regulier:reg()})},
+    frontale:leve(['elevation frontale','elevations frontales']),
+    laterale:leve(['elevation laterale','elevations laterales'],{large:9,camera:'Téléphone de côté ou en face, hauteur de hanche, immobile. Tes mains dans le cadre'}),
+    sldl:charniere(['sldl'],{mots:['Montée','Descente'],camera:'Téléphone sur le côté, hauteur de hanche, immobile. De la tête aux pieds dans le cadre',criteres:{
+      depart:{ok:110,nul:140,poids:35,t:'Descente trop courte',d:'Recule plus les fesses',seg:'buste'},
+      contracte:{ok:158,nul:135,poids:20,t:'Pas redressé en haut',d:'Finis debout',seg:'buste'},
+      plie:{ok:22,nul:50,poids:30,t:'Genoux qui plient trop',d:'Garde-les presque fixes',seg:'segment'}}}),
+    lombaire:charniere(['extension lombaire','extension lombaires'],{ampMin:22,seuil:12,mots:['Montée','Descente'],camera:'Téléphone sur le côté, hauteur de hanche, immobile. Tête et genoux dans le cadre'}),
+    abdos:charniere(['machine abdos','abdos machine'],{sens:-1,ampMin:18,seuil:10,autres:[],mots:['Flexion','Retour'],camera:'Téléphone sur le côté, hauteur de hanche, immobile. Tête et genoux dans le cadre',criteres:{retour:ret('Retour trop rapide','Retour trop lent')}}),
+  });
+}
 // Consigne des exos sans règles
 const CAMERA='Téléphone sur le côté, hauteur de hanche, immobile';
 // Baisse conseillée : [note, part du poids en moins]. Dès 70 et au-dessus, aucune baisse ; sous 80, un simple conseil.
@@ -548,7 +602,12 @@ const ANA=(()=>{
     const tors=med(F.filter(f=>f.p).map(f=>d2(pt(f,'epaule'),pt(f,'hanche'))))||1;
     const haut=o.h||1e9,larg=o.w||1e9;
     // De profil, les deux épaules se superposent presque : sinon les angles seraient faux, donc rien n'est compté
-    const pasProfil=()=>R.vue==='profil'&&med(F0.filter(f=>f.p).map(f=>Math.abs(f.p[11][0]-f.p[12][0])))/tors>.5;
+    // Ce qui est suivi : l'angle de l'articulation, ou la place de la main par rapport à l'épaule (« mesure »). La main reste lisible quand le coude s'ouvre
+    // vers le téléphone ou que la vue est de trois quarts ; l'angle du coude, lui, serait faux. Ramené à la longueur du bras : 180 = bras tendu, 90 = à l'horizontale pour « hauteur ».
+    let mes=f=>coin(pt(f,R.angle[0]),pt(f,R.angle[1]),pt(f,R.angle[2]));
+    if(R.mesure){const B=F.filter(f=>f.p),bl=(qt(B.map(f=>d2(pt(f,'epaule'),pt(f,'coude'))),.95)+qt(B.map(f=>d2(pt(f,'coude'),pt(f,'poignet'))),.95))||1,ec=(f,k)=>pt(f,'poignet')[k]-pt(f,'epaule')[k],sg=Math.sign(moy(B.map(f=>ec(f,0))))||1;
+      mes=R.mesure==='allonge'?f=>180*Math.min(1.1,d2(pt(f,'epaule'),pt(f,'poignet'))/bl):R.mesure==='avance'?f=>120*ec(f,0)*sg/bl:f=>90-90*ec(f,1)/bl;}
+    const pasProfil=()=>R.vue==='profil'&&med(F0.filter(f=>f.p).map(f=>Math.abs(f.p[11][0]-f.p[12][0])))/tors>(R.large||.5);
     if(pasProfil())return refus('profil',null,{cote:c});
     F=fidele(F,R,c,tors);
     const cachees=[],pq=(a,b)=>{const k={};cachees.forEach(z=>{if(z.t>=a-.01&&z.t<=b+.01)k[z.q]=(k[z.q]||0)+1;});const q=Object.keys(k).sort((x,y)=>k[y]-k[x])[0];return q?{point:q,annexe:Object.keys(k).every(x=>!R.utiles.includes(x)||k[x]<=COURT)}:{};}; // le point caché, et si c'est seulement un point annexe
@@ -561,11 +620,11 @@ const ANA=(()=>{
       // un point annexe hors du cadre (épaule coupée au bord) se traite comme un point caché : la note se fait sans lui
       let h='';for(const q of demande)if(hors(pt(f,q))){if(R.utiles.includes(q))return'cadre';cachees.push({t:f.t,q});h='cache';}
       for(const q of demande)if(!voit(i,q)){cachees.push({t:f.t,q});h='cache';}if(h)return h;
-      for(let k=0;k<2;k++){const l=d2(pt(f,os[k][0]),pt(f,os[k][1]))/lg[k];if(l<.5||l>1.7)return'saut';}
+      if(!R.mesure)for(let k=0;k<2;k++){const l=d2(pt(f,os[k][0]),pt(f,os[k][1]))/lg[k];if(l<.5||l>1.7)return'saut';}
       const g=F[i-1];if(g&&g.p){const dt=Math.max(1,(f.t-g.t)/PAS);for(const q of R.utiles)if(d2(pt(f,q),pt(g,q))>tors*(q===R.angle[2]?.55:.3)*dt)return'saut';}
       return'';});
     const{T0,N,grille}=regle(F,mal);
-    const A=grille(f=>coin(pt(f,R.angle[0]),pt(f,R.angle[1]),pt(f,R.angle[2])));
+    const A=grille(mes);
     if(!A)return refus('perdu');
     const s=A.map(v=>v*R.sens),v=vitesse(s,N);
     const sur=R.utiles.includes('hanche')?'hanche':'epaule',centre=f=>{const p=pt(f,cache?sur:'epaule'),h=pt(f,cache?sur:'hanche');return[(p[0]+h[0])/2,(p[1]+h[1])/2];},cx=grille(f=>centre(f)[0]),cy=grille(f=>centre(f)[1]); // place du corps, lue sur des points visibles
@@ -589,14 +648,14 @@ const ANA=(()=>{
     const tr=trous(F,mal,t0,t1,place,lum,c,pq);if(tr.ko)return tr.ko;
     // Le téléphone a glissé et coupe le corps : le suivi devine encore les reps hors du cadre. S'il y en a deux qui ressemblent à la série, on ne compte pas à moitié.
     {const net=(a,b)=>{const W=F.filter(f=>f.t>=a&&f.t<=b);return W.filter(f=>!f.p||mal[F.indexOf(f)]&&mal[F.indexOf(f)]!=='cadre').length<=W.length*.1;}; // bien suivie du bas au haut
-      const suite=(a,b)=>{const Z=F.filter(f=>f.p&&f.t>=a&&f.t<=b);if(Z.filter(f=>mal[F.indexOf(f)]==='cadre').length<15)return null;const g=regle(Z,Z.map(()=>'')),q=g.grille(f=>coin(pt(f,R.angle[0]),pt(f,R.angle[1]),pt(f,R.angle[2])));if(!q)return null;const w=q.map(z=>z*R.sens),mA=med(X.map(z=>z.amp)),mH=med(X.map(z=>s[z.h])),t=tournants(w,mA*.5),
+      const suite=(a,b)=>{const Z=F.filter(f=>f.p&&f.t>=a&&f.t<=b);if(Z.filter(f=>mal[F.indexOf(f)]==='cadre').length<15)return null;const g=regle(Z,Z.map(()=>'')),q=g.grille(mes);if(!q)return null;const w=q.map(z=>z*R.sens),mA=med(X.map(z=>z.amp)),mH=med(X.map(z=>s[z.h])),t=tournants(w,mA*.5),
         k=t.filter((z,i)=>z.h&&i&&w[z.i]-w[t[i-1].i]>mA*.75&&w[z.i]-w[t[i-1].i]<mA*1.25&&Math.abs(w[z.i]-mH)<mA*.25&&(z.i-t[i-1].i)*PAS>.6&&net(g.T0+t[i-1].i*PAS,g.T0+z.i*PAS));const pres=k.length>1&&(b>t1?g.T0+k[0].i*PAS-t1:t0-g.T0-k[k.length-1].i*PAS)<8;return pres?g.T0+k[0].i*PAS:null;};
       const x=suite(t1,t1+1e6)??suite(-1,t0);if(x!=null)return refus('cadre',x,{cote:c});}
     // reps touchées par un trou : retirées des mesures, jamais devinées
     X.forEach((q,k)=>{q.av=k?X[k-1]:null;q.pasvue=tr.longs.some(z=>z.b>=T0+q.i0*PAS-.05&&z.a<=T0+(q.e1??q.i1)*PAS+.05);});
     const manq=X.filter(q=>q.pasvue).length;if(X.length-manq<Math.max(manq?2:1,Math.ceil(X.length*.6)))return tr.non(tr.longs[0].a).ko;X=X.filter(q=>!q.pasvue);
     // Même vérification, pendant la série seulement
-    if(R.vue==='profil'){const e=F.filter(f=>f.p&&f.t>=t0&&f.t<=t1).map(f=>Math.abs(f.p[11][0]-f.p[12][0]));if(med(e)/tors>.5)return refus('profil',null,{cote:c});}
+    if(R.vue==='profil'){const e=F.filter(f=>f.p&&f.t>=t0&&f.t<=t1).map(f=>Math.abs(f.p[11][0]-f.p[12][0]));if(med(e)/tors>(R.large||.5))return refus('profil',null,{cote:c});}
 
     // ---- Critères
     const K=R.criteres,pen={},voir=!cache||F.filter(f=>f.p&&f.t>=t0&&f.t<=t1).filter(f=>R.autres.some(q=>pt(f,q)[2]<VU||hors(pt(f,q)))).length<=COURT;
@@ -997,7 +1056,7 @@ function barres(v,R,a){const L=v.reps||[];if(!L.length)return'';const Z=R&&R.cri
 // Poids conseillé quand la forme est mauvaise : baisse selon la note, arrondie à une charge possible de l'exo
 function propose(x,w,note){if(!x||!(w>0)||note==null||note>=BAISSE[0][0])return null;let p=BAISSE[BAISSE.length-1][1];for(let i=1;i<BAISSE.length;i++){const[a,u]=BAISSE[i-1],[b,z]=BAISSE[i];if(note>=b){p=u+(z-u)*(a-note)/(a-b);break;}}
   const L=loadsOf(x).filter(v=>v<w-1e-9);if(!L.length)return null;const c=w*(1-p),q=L.reduce((a,v)=>Math.abs(v-c)<=Math.abs(a-c)?v:a);return q<w*.5?null:q;}
-function blocPoids(v){const x=D.exercises[v.exo];if(v.note==null||v.note>=CONSEIL||!x)return'';const f=x.forme&&x.forme[v.type];
+function blocPoids(v){const x=D.exercises[v.exo];if(v.note==null||v.note>=CONSEIL||!x||(regleDe(x)||{}).essai)return'';const f=x.forme&&x.forme[v.type];
   if(f&&f.v===v.id&&f.w>0)return`<div class="chg"><div class="c">${I.ok}${fmt(f.w)} kg</div><p>${TYPES[v.type]}, prochaine séance</p><button class="btn vide" data-v="annule">Annuler</button></div>`;
   const q=propose(x,v.w,v.note);if(q==null)return`<p class="muted" style="margin:14px 0">Forme à ${v.note} %, ${v.note>=BAISSE[0][0]?'je garderais ce poids':'je baisserais le poids'}.</p>`;
   if(hist(v.exo,s=>s.type===v.type).some(s=>s.date>v.date))return''; // série refaite depuis : le conseil est dépassé
@@ -1073,11 +1132,11 @@ function pRes(id){const v=vPar(id);if(!v)return ptete('Vidéo')+'<main><p class=
   else{const m=medi(v.reps.map(q=>q[0])),d=medi(v.reps.map(q=>q[1]).filter(q=>q!=null)),mots=R&&R.mots||(R&&R.angle[1]==='coude'&&R.sens>0?['Descente','Remontée']:['Montée','Descente']),sans=v.raison==='reps',f=v.face; // triceps : l'effort va vers le bas
     const pr=v.rouge?`<b>${esc(v.rouge.t)}</b><span>${esc(v.rouge.d)}</span>`:`<span>${sans?'Rien à corriger de ce que l\'app mesure.':f?'Rien à corriger de ce qui se voit de face.':'Rien à corriger sur cette série.'}</span>`;
     h+=f||sans?`<div class="not"><div class="pr"><div class="fia">${sans?'Pas de note sur cet exo':'De face : pas de note'}</div>${pr}</div></div>`:`<div class="not">${anneau(v.note)}<div class="pr">${v.fiab==='moyenne'?`<div class="fia">Fiabilité moyenne${v.pasvu?' : '+esc(v.pasvu.toLowerCase())+' pas vu':''}</div>`:''}${pr}</div></div>`;
-    h+=`<div class="mes"><span><b>${v.n}</b>rep${v.n>1?'s':''}${f&&f.mode==='alterne'?' par bras':''}${v.demis?' + '+v.demis+' demi':''}</span><span><b>${f&&!sans?'≈ ':''}${fmt(m)} s</b>${mots[0].toLowerCase()}</span><span><b>${d==null?'–':(f&&!sans?'≈ ':'')+fmt(d)+' s'}</b>${mots[1].toLowerCase()}</span>${f?`<span><b>${f.sym==null?'–':f.sym+' %'}</b>écart gauche droite</span>`:`<span><b>${v.amp}°</b>amplitude</span>`}</div>${barres(v,R,mots)}${sans?'<p class="muted" style="margin:12px 0 0">Chaque rep est comparée à ta meilleure de la série.</p>':f?'<p class="muted" style="margin:12px 0 0">La flexion ne se voit pas de face. Filme de profil pour la note.</p>':blocPoids(v)+blocMontee(v,R)}`;
+    h+=`<div class="mes"><span><b>${v.n}</b>rep${v.n>1?'s':''}${f&&f.mode==='alterne'?' par bras':''}${v.demis?' + '+v.demis+' demi':''}</span><span><b>${f&&!sans?'≈ ':''}${fmt(m)} s</b>${mots[0].toLowerCase()}</span><span><b>${d==null?'–':(f&&!sans?'≈ ':'')+fmt(d)+' s'}</b>${mots[1].toLowerCase()}</span>${f?`<span><b>${f.sym==null?'–':f.sym+' %'}</b>écart gauche droite</span>`:`<span><b>${R&&R.mesure?Math.round(v.amp/(R.mesure==='allonge'?1.8:R.mesure==='avance'?1.2:.9))+' %':v.amp+'°'}</b>${R&&R.mesure?(R.mesure==='hauteur'?'de la hauteur d\'épaule':'du bras en amplitude'):'amplitude'}</span>`}</div>${barres(v,R,mots)}${sans?'<p class="muted" style="margin:12px 0 0">Chaque rep est comparée à ta meilleure de la série.</p>':f?'<p class="muted" style="margin:12px 0 0">La flexion ne se voit pas de face. Filme de profil pour la note.</p>':blocPoids(v)+blocMontee(v,R)}`;
     if(v.manq)h+=`<p class="muted" style="margin:12px 0 0"><b>Vu en partie :</b> ${v.manq} rep${v.manq>1?'s':''} pas vue${v.manq>1?'s':''}${v.tmanq!=null?', à '+mnS(v.tmanq):''}. La note porte sur les autres.</p>`;
     else if(v.bord)h+='<p class="muted" style="margin:12px 0 0">Début ou fin de série pas bien vu : vérifie le nombre de reps.</p>';
     const j=v.manq?null:serieJ(v);if(j)h+=`<button class="btn vide" data-v="reps">Mettre ${v.n} rep${v.n>1?'s':''} dans ${v.type==='fixe'?'ma 1re série':'mon '+TYPES[v.type].toLowerCase()}</button>`;
-    if(R&&(R.provisoire||Object.values(R.criteres).every(c=>c.source==='provisoire')))h+='<p class="muted" style="margin-top:8px">Règles de cet exo encore provisoires.</p>';}
+    if(R&&(R.provisoire||Object.values(R.criteres).every(c=>c.source==='provisoire')))h+='<p class="muted" style="margin-top:8px">'+(R.essai?'Premières règles de cet exo, pas encore vérifiées sur tes vidéos. Regarde le défaut, pas la note.':'Règles de cet exo encore provisoires.')+'</p>';}
   if(v.etat==='fini')h+=pCoupe(v)+(!bon&&vieux||DL&&DL.id===id?'':'<button class="btn vide" data-v="recalc">Recalculer</button>');
   return h+`<div id="venv" style="margin-top:14px"></div><button class="btn rouge" data-v="suppr">Supprimer la vidéo</button></main>`;}
 // ---------- Couper le début et la fin : deux poignées. La vidéo de la Galerie n'est jamais touchée ----------
@@ -1091,6 +1150,10 @@ document.addEventListener('input',e=>{const l=LEC&&LEC.v,t=e.target;if(t.closest
 // Refait la note depuis le squelette gardé, sans relire la vidéo
 async function renote(id){const v=vPar(id),s=await IDB.get('poses',id).catch(()=>null),R=v&&regleDe(D.exercises[v.exo]);if(!s||!v)return false;if(!R)return true;
   const r=ANA.analyse(deballe(s),R,{cache:v.cache,vue:v.vue,w:s.w,h:s.h,coupe:v.coupe});if(r.cote!=null&&r.cote!==s.cote)await IDB.put('poses',{...s,cote:r.cote});vMaj(id,{...resume(r),ver:v.ver||null});squelRefait(id);return true;}
+// Vidéos analysées avant que leur exo ait des règles : reps et note calculées toutes seules depuis le squelette gardé, à l'ouverture
+async function rattrapeNotes(){let n=0;for(const v of vTous().filter(v=>v.etat==='fini'&&v.raison==='regle'&&regleDe(D.exercises[v.exo])))try{if(await IDB.get('poses',v.id)&&await renote(v.id))n++;}catch(e){}
+  if(n){if(pan&&pan.t==='video'&&pan.p==='res')vidRefais();else if(tab==='video'&&!pan)render();toast(n>1?n+' vidéos analysées.':'Vidéo analysée.');}return n;}
+setTimeout(()=>rattrapeNotes().catch(()=>{}),2500);
 // La page vidéo n'est redessinée que si elle change : le lecteur et l'analyse ne sont jamais coupés par une synchro
 let vidK='',LEC=null;
 function vidPan(e,force){const k=[pan.p,pan.id,pan.k].join('|');if(!force&&vidK===k&&e.firstChild)return;vidLec();vidK=k;e.innerHTML=pan.p==='form'?pForm():pan.p==='ana'?pAna():pRes(pan.id);if(pan.p==='res'){lecteur(pan.id);etatEnvoi();etatDL();coupeVu();}}
